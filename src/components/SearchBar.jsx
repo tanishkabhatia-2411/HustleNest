@@ -14,6 +14,7 @@ export const SearchBar = ({ searchTerm, setSearchTerm, onSearchSubmit, placehold
         <input
           type="text"
           className="search-input"
+          aria-label="Search jobs"
           value={searchTerm}
           onChange={(e) => setSearchTerm(e.target.value)}
           placeholder={placeholder}
@@ -21,7 +22,9 @@ export const SearchBar = ({ searchTerm, setSearchTerm, onSearchSubmit, placehold
         {searchTerm && (
           <button
             type="button"
-            className="btn-ghost"
+            className="btn-ghost search-clear-btn"
+            aria-label="Clear search"
+            title="Clear search"
             onClick={() => setSearchTerm('')}
             style={{ fontSize: '0.9rem', padding: '0.2rem 0.5rem' }}
           >

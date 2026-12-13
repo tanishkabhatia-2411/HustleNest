@@ -1,11 +1,31 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import SearchBar from '../components/SearchBar';
 import FilterPanel from '../components/FilterPanel';
 import JobCard from '../components/JobCard';
+import Pagination from '../components/Pagination';
 import Button from '../components/Button';
 import { fetchJobsFromApi } from '../services/jobService';
 import { useAuth } from '../hooks/useContextHooks';
+import { useDebounce } from '../hooks/useDebounce';
+import { COUNTRIES } from './Login';
+import {
+  JOBS_PER_PAGE,
+  getAvailableCategories,
+  parseJobsQueryParams,
+  processJobs,
+} from '../utils/jobDiscovery';
+
+const JOB_QUERY_KEYS = [
+  'search',
+  'location',
+  'workMode',
+  'type',
+  'country',
+  'category',
+  'sort',
+  'page',
+];
 
 export const Jobs = ({
   jobs = [],
@@ -16,51 +36,138 @@ export const Jobs = ({
   onUpdateJobsList,
 }) => {
   const [searchParams, setSearchParams] = useSearchParams();
-  // Read user from AuthContext for preference-based filter defaults
   const { user } = useAuth();
+  const hasAppliedInitialPrefsRef = useRef(false);
 
-  const querySearch = searchParams.get('search') || '';
+  const availableCategories = useMemo(() => getAvailableCategories(jobs), [jobs]);
 
-  const [searchTerm, setSearchTerm] = useState(querySearch);
-  const [prevQuerySearch, setPrevQuerySearch] = useState(querySearch);
+  const urlState = useMemo(
+    () =>
+      parseJobsQueryParams(searchParams, {
+        countries: COUNTRIES,
+        categories: availableCategories,
+      }),
+    [searchParams, availableCategories]
+  );
+
+  // Controlled text inputs for immediate keystroke responsiveness
+  const [searchTerm, setSearchTerm] = useState(urlState.search);
+  const [locationInput, setLocationInput] = useState(urlState.location);
+  const [prevUrlSearch, setPrevUrlSearch] = useState(urlState.search);
+  const [prevUrlLocation, setPrevUrlLocation] = useState(urlState.location);
+
   const [loading, setLoading] = useState(false);
   const [apiError, setApiError] = useState(null);
   const [dataSource, setDataSource] = useState('Local Demo Dataset');
 
-  // Filters State
-  const [filters, setFilters] = useState({
-    workMode: user?.workMode?.includes('Remote') ? 'Remote' : 'All',
-    type: 'All',
-    country: user?.searchLocation === 'My country' ? (user?.country || 'India') : 'All',
-    category: 'All',
-  });
-
-  // Sync external URL query changes (e.g. clearing ?search= or browser navigation) into state
-  if (querySearch !== prevQuerySearch) {
-    setPrevQuerySearch(querySearch);
-    if (querySearch !== searchTerm.trim()) {
-      setSearchTerm(querySearch);
+  // Sync external URL query changes (Back/Forward, clearing URL params, navigation) into text inputs
+  if (urlState.search !== prevUrlSearch) {
+    setPrevUrlSearch(urlState.search);
+    if (urlState.search !== searchTerm.trim()) {
+      setSearchTerm(urlState.search);
+    }
+  }
+  if (urlState.location !== prevUrlLocation) {
+    setPrevUrlLocation(urlState.location);
+    if (urlState.location !== locationInput.trim()) {
+      setLocationInput(urlState.location);
     }
   }
 
-  const handleSearchTermChange = (nextValue) => {
-    setSearchTerm(nextValue);
-    const trimmed = nextValue.trim();
-    if (trimmed !== querySearch) {
+  const debouncedSearch = useDebounce(searchTerm, 400);
+  const debouncedLocation = useDebounce(locationInput, 400);
+
+  const updateQueryParams = useCallback(
+    (updates, { replace = false } = {}) => {
       setSearchParams(
         (prev) => {
           const next = new URLSearchParams(prev);
-          if (trimmed) {
-            next.set('search', trimmed);
-          } else {
-            next.delete('search');
+
+          const setOrDelete = (key, value, defaultValue = '') => {
+            const normalized = typeof value === 'string' ? value.trim() : value;
+            if (!normalized || normalized === defaultValue) {
+              next.delete(key);
+            } else {
+              next.set(key, String(normalized));
+            }
+          };
+
+          if ('search' in updates) setOrDelete('search', updates.search, '');
+          if ('location' in updates) setOrDelete('location', updates.location, '');
+          if ('workMode' in updates) setOrDelete('workMode', updates.workMode, 'All');
+          if ('type' in updates) setOrDelete('type', updates.type, 'All');
+          if ('country' in updates) setOrDelete('country', updates.country, 'All');
+          if ('category' in updates) setOrDelete('category', updates.category, 'All');
+          if ('sort' in updates) setOrDelete('sort', updates.sort, 'newest');
+          if ('page' in updates) {
+            const parsedPage = Number(updates.page);
+            if (!Number.isFinite(parsedPage) || parsedPage <= 1) {
+              next.delete('page');
+            } else {
+              next.set('page', String(Math.floor(parsedPage)));
+            }
           }
+
           return next;
         },
+        { replace }
+      );
+    },
+    [setSearchParams]
+  );
+
+  // Apply saved user preference defaults once on initial visit if no job query params exist
+  useEffect(() => {
+    if (hasAppliedInitialPrefsRef.current) return;
+    hasAppliedInitialPrefsRef.current = true;
+
+    const hasAnyJobParam = JOB_QUERY_KEYS.some((key) => searchParams.has(key));
+    if (hasAnyJobParam) return;
+
+    const prefWorkMode = user?.workMode?.includes('Remote') ? 'Remote' : 'All';
+    const prefCountry =
+      user?.searchLocation === 'My country' ? user?.country || 'India' : 'All';
+
+    if (prefWorkMode !== 'All' || prefCountry !== 'All') {
+      updateQueryParams(
+        { workMode: prefWorkMode, country: prefCountry },
         { replace: true }
       );
     }
-  };
+  }, [searchParams, user, updateQueryParams]);
+
+  // Synchronize debounced search input -> URL (resets to page 1)
+  useEffect(() => {
+    const trimmedDebounced = debouncedSearch.trim();
+    const trimmedInput = searchTerm.trim();
+    if (trimmedDebounced !== trimmedInput) return;
+    if (trimmedDebounced === urlState.search) return;
+    updateQueryParams({ search: trimmedDebounced, page: 1 }, { replace: true });
+  }, [debouncedSearch, searchTerm, urlState.search, updateQueryParams]);
+
+  // Synchronize debounced location input -> URL (resets to page 1)
+  useEffect(() => {
+    const trimmedDebounced = debouncedLocation.trim();
+    const trimmedInput = locationInput.trim();
+    if (trimmedDebounced !== trimmedInput) return;
+    if (trimmedDebounced === urlState.location) return;
+    updateQueryParams({ location: trimmedDebounced, page: 1 }, { replace: true });
+  }, [debouncedLocation, locationInput, urlState.location, updateQueryParams]);
+
+  // Use immediate empty clearing and external/submitted URL sync, while debouncing active typing
+  const effectiveSearch =
+    searchTerm === ''
+      ? ''
+      : searchTerm.trim() === urlState.search
+        ? urlState.search
+        : debouncedSearch;
+
+  const effectiveLocation =
+    locationInput === ''
+      ? ''
+      : locationInput.trim() === urlState.location
+        ? urlState.location
+        : debouncedLocation;
 
   // Load API Jobs via Fetch API
   const loadApiJobs = async () => {
@@ -85,57 +192,126 @@ export const Jobs = ({
     }
   };
 
-  // Filter Jobs
-  const filteredJobs = useMemo(() => {
-    const searchLower = searchTerm.toLowerCase().trim();
-    return jobs.filter((job) => {
-      // Search text matching across title, company, category, location, country, and skills
-      const matchesSearch =
-        !searchLower ||
-        (job.title || '').toLowerCase().includes(searchLower) ||
-        (job.company || '').toLowerCase().includes(searchLower) ||
-        (job.category || '').toLowerCase().includes(searchLower) ||
-        (job.location || '').toLowerCase().includes(searchLower) ||
-        (job.country || '').toLowerCase().includes(searchLower) ||
-        (Array.isArray(job.skills) &&
-          job.skills.some((s) => String(s).toLowerCase().includes(searchLower)));
+  // Correct processing pipeline: search -> filters -> sort -> count -> paginate
+  const {
+    items: paginatedJobs,
+    currentPage,
+    totalPages,
+    totalItems,
+    startItem,
+    endItem,
+  } = useMemo(
+    () =>
+      processJobs(jobs, {
+        search: effectiveSearch,
+        filters: {
+          workMode: urlState.workMode,
+          type: urlState.type,
+          country: urlState.country,
+          category: urlState.category,
+          location: effectiveLocation,
+        },
+        sortBy: urlState.sortBy,
+        page: urlState.page,
+        pageSize: JOBS_PER_PAGE,
+      }),
+    [
+      jobs,
+      effectiveSearch,
+      effectiveLocation,
+      urlState.workMode,
+      urlState.type,
+      urlState.country,
+      urlState.category,
+      urlState.sortBy,
+      urlState.page,
+    ]
+  );
 
-      // Work Mode matching
-      let matchesWorkMode = true;
-      if (filters.workMode !== 'All') {
-        const jobWm = (job.workMode || '').toLowerCase();
-        const targetWm = filters.workMode.toLowerCase();
-        matchesWorkMode = jobWm.includes(targetWm);
+  // Clamp URL page if the filtered/job collection shrinks while on a later page
+  useEffect(() => {
+    if (loading) return;
+    if (totalPages === 0 && urlState.page > 1) {
+      updateQueryParams({ page: 1 }, { replace: true });
+    } else if (totalPages > 0 && urlState.page > totalPages) {
+      updateQueryParams({ page: totalPages }, { replace: true });
+    }
+  }, [loading, totalPages, urlState.page, updateQueryParams]);
+
+  const handleSearchChange = (nextValue) => {
+    setSearchTerm(nextValue);
+    if (nextValue === '' && urlState.search !== '') {
+      updateQueryParams({ search: '', page: 1 }, { replace: true });
+    }
+  };
+
+  const handleSearchSubmit = (submittedTerm) => {
+    const trimmed = (submittedTerm || '').trim();
+    setSearchTerm(submittedTerm);
+    if (trimmed !== urlState.search || urlState.page !== 1) {
+      updateQueryParams({ search: trimmed, page: 1 });
+    }
+  };
+
+  const handleFilterChange = (key, value) => {
+    if (key === 'location') {
+      setLocationInput(value);
+      if (value === '' && urlState.location !== '') {
+        updateQueryParams({ location: '', page: 1 }, { replace: true });
       }
+      return;
+    }
+    updateQueryParams({ [key]: value, page: 1 });
+  };
 
-      // Job Type matching
-      const matchesType = filters.type === 'All' || job.type === filters.type;
+  const handleSortChange = (nextSort) => {
+    updateQueryParams({ sort: nextSort, page: 1 });
+  };
 
-      // Country matching
-      let matchesCountry = true;
-      if (filters.country !== 'All') {
-        const jobCountry = (job.country || job.location || '').toLowerCase();
-        const targetCountry = filters.country.toLowerCase();
-        matchesCountry = jobCountry.includes(targetCountry) || (targetCountry === 'worldwide' && jobCountry.includes('remote'));
-      }
-
-      // Category matching
-      const matchesCategory = filters.category === 'All' || job.category === filters.category;
-
-      return matchesSearch && matchesWorkMode && matchesType && matchesCountry && matchesCategory;
-    });
-  }, [jobs, searchTerm, filters]);
+  const handlePageChange = (nextPage) => {
+    updateQueryParams({ page: nextPage });
+    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
 
   const handleResetFilters = () => {
-    handleSearchTermChange('');
-    setFilters({ workMode: 'All', type: 'All', country: 'All', category: 'All' });
+    setSearchTerm('');
+    setLocationInput('');
+    updateQueryParams({
+      search: '',
+      location: '',
+      workMode: 'All',
+      type: 'All',
+      country: 'All',
+      category: 'All',
+      sort: 'newest',
+      page: 1,
+    });
+  };
+
+  const activeFiltersForPanel = {
+    workMode: urlState.workMode,
+    type: urlState.type,
+    country: urlState.country,
+    category: urlState.category,
+    location: locationInput,
+    search: searchTerm,
   };
 
   return (
     <div className="jobs-page section">
       <div className="container">
         <div style={{ marginBottom: '2rem' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '1rem' }}>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'flex-start',
+              flexWrap: 'wrap',
+              gap: '1rem',
+            }}
+          >
             <div>
               <h1 className="section-title">Global Job Discovery</h1>
               <p className="section-subtitle" style={{ marginBottom: 0 }}>
@@ -143,7 +319,7 @@ export const Jobs = ({
               </p>
             </div>
 
-            <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
+            <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap' }}>
               <span
                 style={{
                   fontSize: '0.78rem',
@@ -167,15 +343,16 @@ export const Jobs = ({
           <div style={{ marginTop: '1.5rem' }}>
             <SearchBar
               searchTerm={searchTerm}
-              setSearchTerm={handleSearchTermChange}
-              onSearchSubmit={handleSearchTermChange}
-              placeholder="Search by role, company, location, or skills (e.g. React, Bengaluru, India)..."
+              setSearchTerm={handleSearchChange}
+              onSearchSubmit={handleSearchSubmit}
+              placeholder="Search by role, company, location, country, or skills (e.g. React, Bengaluru, India)..."
             />
           </div>
         </div>
 
         {apiError && (
           <div
+            role="alert"
             style={{
               backgroundColor: 'var(--status-warning-bg)',
               color: 'var(--status-warning-text)',
@@ -200,41 +377,75 @@ export const Jobs = ({
         )}
 
         <FilterPanel
-          filters={{ ...filters, search: searchTerm }}
-          setFilters={setFilters}
+          filters={activeFiltersForPanel}
+          onFilterChange={handleFilterChange}
+          sortBy={urlState.sortBy}
+          onSortChange={handleSortChange}
+          categories={availableCategories}
           onResetFilters={handleResetFilters}
-          totalResults={filteredJobs.length}
+          totalResults={totalItems}
+          rangeStart={startItem}
+          rangeEnd={endItem}
         />
 
         {/* LOADING SKELETON */}
         {loading ? (
-          <div style={{ textAlign: 'center', padding: '4rem 2rem' }}>
-            <div style={{ fontSize: '2.5rem', marginBottom: '1rem' }}>⚡</div>
-            <h3 style={{ fontSize: '1.2rem', fontWeight: 700, color: 'var(--text-main)' }}>Fetching Live Global Jobs...</h3>
-            <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>Querying public jobs API service...</p>
+          <div>
+            <div style={{ textAlign: 'center', padding: '1rem 0 1.5rem' }}>
+              <h3 style={{ fontSize: '1.15rem', fontWeight: 700, color: 'var(--text-main)' }}>
+                ⚡ Fetching Live Global Jobs...
+              </h3>
+              <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>
+                Querying public jobs API service...
+              </p>
+            </div>
+            <div className="jobs-grid" aria-hidden="true">
+              {Array.from({ length: 4 }, (_, idx) => (
+                <div key={idx} className="job-skeleton-card">
+                  <div className="skeleton-line short" />
+                  <div className="skeleton-line title" />
+                  <div className="skeleton-line medium" />
+                  <div className="skeleton-line" />
+                </div>
+              ))}
+            </div>
           </div>
-        ) : filteredJobs.length > 0 ? (
-          <div className="jobs-grid">
-            {filteredJobs.map((job) => (
-              <JobCard
-                key={job.id}
-                job={job}
-                isSaved={savedJobIds.includes(job.id)}
-                isApplied={appliedJobIds.includes(job.id)}
-                onToggleSave={onToggleSave}
-                onApplyClick={onApplyClick}
-              />
-            ))}
-          </div>
+        ) : paginatedJobs.length > 0 ? (
+          <>
+            <div className="jobs-grid">
+              {paginatedJobs.map((job) => (
+                <JobCard
+                  key={job.id}
+                  job={job}
+                  isSaved={savedJobIds.includes(job.id)}
+                  isApplied={appliedJobIds.includes(job.id)}
+                  onToggleSave={onToggleSave}
+                  onApplyClick={onApplyClick}
+                />
+              ))}
+            </div>
+
+            <Pagination
+              currentPage={currentPage}
+              totalPages={totalPages}
+              totalItems={totalItems}
+              startItem={startItem}
+              endItem={endItem}
+              onPageChange={handlePageChange}
+            />
+          </>
         ) : (
           <div className="empty-state">
             <div className="empty-icon">🔍</div>
             <h3 className="empty-title">No matching jobs found</h3>
             <p className="empty-desc">
-              We couldn't find any job openings matching your current search filters. Try clearing your work mode or location filters.
+              {effectiveSearch.trim()
+                ? `No openings matched "${effectiveSearch.trim()}" with the selected filters.`
+                : 'We could not find any job openings matching your current filters.'}{' '}
+              Try adjusting your search keywords, location, or resetting all filters.
             </p>
             <Button variant="primary" size="md" onClick={handleResetFilters}>
-              Reset All Filters
+              Clear All Filters
             </Button>
           </div>
         )}

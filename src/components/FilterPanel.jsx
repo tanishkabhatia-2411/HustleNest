@@ -1,27 +1,31 @@
 import React from 'react';
 import Button from './Button';
 import { COUNTRIES } from '../pages/Login';
+import {
+  BASE_CATEGORIES,
+  JOB_SORT_OPTIONS,
+  VALID_JOB_TYPES,
+  VALID_WORK_MODES,
+} from '../utils/jobDiscovery';
 
 export const FilterPanel = ({
   filters,
   setFilters,
+  onFilterChange,
+  sortBy = 'newest',
+  onSortChange,
+  categories = BASE_CATEGORIES,
   onResetFilters,
   totalResults = 0,
+  rangeStart = 0,
+  rangeEnd = 0,
 }) => {
-  const handleWorkModeTab = (mode) => {
-    setFilters((prev) => ({ ...prev, workMode: mode }));
-  };
-
-  const handleTypeChange = (e) => {
-    setFilters((prev) => ({ ...prev, type: e.target.value }));
-  };
-
-  const handleCountryChange = (e) => {
-    setFilters((prev) => ({ ...prev, country: e.target.value }));
-  };
-
-  const handleCategoryChange = (e) => {
-    setFilters((prev) => ({ ...prev, category: e.target.value }));
+  const updateField = (key, value) => {
+    if (onFilterChange) {
+      onFilterChange(key, value);
+    } else if (setFilters) {
+      setFilters((prev) => ({ ...prev, [key]: value }));
+    }
   };
 
   const isFiltered =
@@ -29,32 +33,63 @@ export const FilterPanel = ({
     filters.type !== 'All' ||
     filters.country !== 'All' ||
     filters.category !== 'All' ||
-    filters.search !== '';
+    Boolean(filters.location && filters.location.trim()) ||
+    Boolean(filters.search && filters.search.trim()) ||
+    sortBy !== 'newest';
+
+  const resultLabel =
+    totalResults === 0
+      ? 'Showing 0 matching jobs'
+      : rangeStart > 0 && rangeEnd > 0 && totalResults > rangeEnd - rangeStart + 1
+        ? `Showing ${rangeStart}–${rangeEnd} of ${totalResults} matching jobs`
+        : `Showing ${totalResults} matching ${totalResults === 1 ? 'job' : 'jobs'}`;
 
   return (
     <div className="filter-panel">
       {/* Quick Category Work Mode Tabs */}
-      <div className="work-mode-tabs">
-        <span style={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--text-main)', alignSelf: 'center', marginRight: '0.5rem' }}>
+      <div className="work-mode-tabs" role="group" aria-label="Filter by work mode">
+        <span
+          style={{
+            fontSize: '0.88rem',
+            fontWeight: 700,
+            color: 'var(--text-main)',
+            alignSelf: 'center',
+            marginRight: '0.5rem',
+          }}
+        >
           Work Mode:
         </span>
-        {['All', 'Remote', 'Office', 'Hybrid'].map((mode) => (
+        {VALID_WORK_MODES.map((mode) => (
           <Button
             key={mode}
             variant={filters.workMode === mode ? 'primary' : 'outline'}
             size="sm"
             type="button"
-            onClick={() => handleWorkModeTab(mode)}
+            aria-pressed={filters.workMode === mode}
+            onClick={() => updateField('workMode', mode)}
           >
-            {mode === 'Remote' ? '🌐 Remote Jobs' : mode === 'Office' ? '🏛️ Office Jobs' : mode === 'Hybrid' ? '🏢 Hybrid Jobs' : 'All Jobs'}
+            {mode === 'Remote'
+              ? '🌐 Remote Jobs'
+              : mode === 'Office'
+                ? '🏛️ Office Jobs'
+                : mode === 'Hybrid'
+                  ? '🏢 Hybrid Jobs'
+                  : 'All Jobs'}
           </Button>
         ))}
       </div>
 
       <div className="filter-grid">
         <div className="filter-group">
-          <label className="filter-label">Country Location</label>
-          <select className="filter-select" value={filters.country} onChange={handleCountryChange}>
+          <label className="filter-label" htmlFor="filter-country">
+            Country
+          </label>
+          <select
+            id="filter-country"
+            className="filter-select"
+            value={filters.country}
+            onChange={(e) => updateField('country', e.target.value)}
+          >
             <option value="All">All Countries</option>
             {COUNTRIES.map((c) => (
               <option key={c} value={c}>
@@ -65,38 +100,97 @@ export const FilterPanel = ({
         </div>
 
         <div className="filter-group">
-          <label className="filter-label">Job Type</label>
-          <select className="filter-select" value={filters.type} onChange={handleTypeChange}>
+          <label className="filter-label" htmlFor="filter-location">
+            City / Location
+          </label>
+          <div className="filter-input-wrapper">
+            <input
+              id="filter-location"
+              type="text"
+              className="filter-select filter-text-input"
+              value={filters.location || ''}
+              onChange={(e) => updateField('location', e.target.value)}
+              placeholder="e.g. Bengaluru, London"
+            />
+            {filters.location && (
+              <button
+                type="button"
+                className="filter-input-clear"
+                aria-label="Clear location filter"
+                onClick={() => updateField('location', '')}
+              >
+                ✕
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="filter-group">
+          <label className="filter-label" htmlFor="filter-type">
+            Job Type
+          </label>
+          <select
+            id="filter-type"
+            className="filter-select"
+            value={filters.type}
+            onChange={(e) => updateField('type', e.target.value)}
+          >
             <option value="All">All Types</option>
-            <option value="Full-time">Full-time</option>
-            <option value="Internship">Internship</option>
-            <option value="Part-time">Part-time</option>
-            <option value="Contract">Contract</option>
+            {VALID_JOB_TYPES.filter((t) => t !== 'All').map((type) => (
+              <option key={type} value={type}>
+                {type}
+              </option>
+            ))}
           </select>
         </div>
 
         <div className="filter-group">
-          <label className="filter-label">Category</label>
-          <select className="filter-select" value={filters.category} onChange={handleCategoryChange}>
+          <label className="filter-label" htmlFor="filter-category">
+            Category
+          </label>
+          <select
+            id="filter-category"
+            className="filter-select"
+            value={filters.category}
+            onChange={(e) => updateField('category', e.target.value)}
+          >
             <option value="All">All Categories</option>
-            <option value="Engineering">Engineering</option>
-            <option value="Design">Design</option>
-            <option value="Data & Analytics">Data & Analytics</option>
-            <option value="Product">Product</option>
-            <option value="Business">Business</option>
+            {categories.map((cat) => (
+              <option key={cat} value={cat}>
+                {cat}
+              </option>
+            ))}
           </select>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '1rem' }}>
-          <span style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--text-muted)' }}>
-            Showing {totalResults} {totalResults === 1 ? 'Job' : 'Jobs'}
-          </span>
-          {isFiltered && (
-            <Button variant="ghost" size="sm" onClick={onResetFilters}>
-              Reset Filters ↺
-            </Button>
-          )}
+        <div className="filter-group">
+          <label className="filter-label" htmlFor="filter-sort">
+            Sort By
+          </label>
+          <select
+            id="filter-sort"
+            className="filter-select"
+            value={sortBy}
+            onChange={(e) => onSortChange?.(e.target.value)}
+          >
+            {JOB_SORT_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
         </div>
+      </div>
+
+      <div className="filter-results-bar">
+        <span className="filter-results-count" role="status" aria-live="polite">
+          {resultLabel}
+        </span>
+        {isFiltered && (
+          <Button type="button" variant="ghost" size="sm" onClick={onResetFilters}>
+            Clear All Filters ↺
+          </Button>
+        )}
       </div>
     </div>
   );
