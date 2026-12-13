@@ -2,6 +2,7 @@ import React, { useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Button from '../components/Button';
 import BrandLogoMark from '../components/BrandLogoMark';
+import Tabs from '../components/Tabs';
 import {
   EmailInput,
   SelectInput,
@@ -227,38 +228,21 @@ export const Login = ({ onLoginUser }) => {
           </div>
 
           {/* Auth Tab Switcher (Login vs Create Account) */}
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: '1fr 1fr',
-              gap: '0.5rem',
-              padding: '0.35rem',
-              backgroundColor: 'var(--bg-surface-secondary)',
-              borderRadius: 'var(--radius-md)',
-              marginBottom: '1.75rem',
+          <Tabs
+            ariaLabel="Authentication mode"
+            variant="segmented"
+            idPrefix="auth-tab"
+            activeTab={activeTab}
+            onChange={(nextTab) => {
+              setActiveTab(nextTab);
+              setLoginBannerError('');
+              setSignupBannerError('');
             }}
-          >
-            <button
-              type="button"
-              className={`btn ${activeTab === 'login' ? 'btn-primary' : 'btn-ghost'}`}
-              onClick={() => {
-                setActiveTab('login');
-                setLoginBannerError('');
-              }}
-            >
-              🔑 Sign In
-            </button>
-            <button
-              type="button"
-              className={`btn ${activeTab === 'signup' ? 'btn-primary' : 'btn-ghost'}`}
-              onClick={() => {
-                setActiveTab('signup');
-                setSignupBannerError('');
-              }}
-            >
-              ✨ Create Account
-            </button>
-          </div>
+            tabs={[
+              { id: 'login', label: '🔑 Sign In', panelId: 'auth-panel-login' },
+              { id: 'signup', label: '✨ Create Account', panelId: 'auth-panel-signup' },
+            ]}
+          />
 
           {/* Persona Selection */}
           <div
@@ -297,7 +281,8 @@ export const Login = ({ onLoginUser }) => {
 
           {/* TAB 1: LOGIN FORM */}
           {activeTab === 'login' && (
-            <form ref={loginFormRef} noValidate onSubmit={handleLoginSubmit}>
+            <div role="tabpanel" id="auth-panel-login" aria-labelledby="auth-tab-login">
+              <form ref={loginFormRef} noValidate onSubmit={handleLoginSubmit}>
               {loginBannerError && (
                 <div
                   role="alert"
@@ -380,11 +365,13 @@ export const Login = ({ onLoginUser }) => {
                 </div>
               </div>
             </form>
+            </div>
           )}
 
           {/* TAB 2: SIGNUP FORM */}
           {activeTab === 'signup' && (
-            <form ref={signupFormRef} noValidate onSubmit={handleSignupSubmit}>
+            <div role="tabpanel" id="auth-panel-signup" aria-labelledby="auth-tab-signup">
+              <form ref={signupFormRef} noValidate onSubmit={handleSignupSubmit}>
               {signupBannerError && (
                 <div
                   role="alert"
@@ -539,6 +526,7 @@ export const Login = ({ onLoginUser }) => {
                 isLoading={isSubmitting}
               />
             </form>
+            </div>
           )}
 
           <div

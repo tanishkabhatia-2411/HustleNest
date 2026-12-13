@@ -5,16 +5,18 @@ import React from 'react';
  */
 export const ThemeToggle = ({ theme, onToggleTheme }) => {
   const isDark = theme === 'dark';
+  const label = isDark ? 'Switch to light mode' : 'Switch to dark mode';
 
   return (
     <button
       type="button"
       className="theme-toggle-btn"
       onClick={onToggleTheme}
-      aria-label="Toggle dark mode"
-      title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+      aria-label={label}
+      aria-pressed={isDark}
+      title={label}
     >
-      {isDark ? '☀️' : '🌙'}
+      <span aria-hidden="true">{isDark ? '☀️' : '🌙'}</span>
     </button>
   );
 };

@@ -1,5 +1,4 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
 import Button from './Button';
 
 export const JobCard = ({
@@ -48,9 +47,11 @@ export const JobCard = ({
             e.preventDefault();
             onToggleSave(id);
           }}
+          aria-label={isSaved ? `Remove ${title} from saved jobs` : `Save ${title} to bookmarks`}
+          aria-pressed={isSaved}
           title={isSaved ? 'Remove from saved' : 'Save job'}
         >
-          {isSaved ? '★' : '☆'}
+          <span aria-hidden="true">{isSaved ? '★' : '☆'}</span>
         </button>
       </div>
 
@@ -89,11 +90,9 @@ export const JobCard = ({
       <div className="job-card-footer">
         <span className="posted-date">Posted {postedDate}</span>
         <div style={{ display: 'flex', gap: '0.5rem' }}>
-          <Link to={`/jobs/${id}`}>
-            <Button variant="outline" size="sm">
-              View Details
-            </Button>
-          </Link>
+          <Button to={`/jobs/${id}`} variant="outline" size="sm">
+            View Details
+          </Button>
           {isApplied ? (
             <Button variant="ghost" size="sm" disabled style={{ color: 'var(--status-success-text)', fontWeight: 600 }}>
               ✓ Applied

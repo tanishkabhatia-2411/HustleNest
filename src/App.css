@@ -507,6 +507,124 @@
   color: var(--text-main);
 }
 
+.btn:disabled,
+.btn[aria-disabled='true'] {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+.btn:disabled:hover,
+.btn[aria-disabled='true']:hover {
+  transform: none;
+  box-shadow: none;
+}
+
+.btn:focus-visible,
+.theme-toggle-btn:focus-visible,
+.user-menu-trigger:focus-visible,
+.dropdown-item:focus-visible,
+.close-btn:focus-visible,
+.bookmark-btn:focus-visible,
+.nav-link:focus-visible,
+.mobile-link:focus-visible,
+.mobile-hamburger-btn:focus-visible,
+.pagination-page-btn:focus-visible,
+.password-toggle-btn:focus-visible,
+.app-toast-close:focus-visible {
+  outline: 2px solid var(--primary-color);
+  outline-offset: 2px;
+}
+
+[data-theme='dark'] .btn-primary {
+  background-color: #4F46E5;
+}
+
+[data-theme='dark'] .btn-primary:hover {
+  background-color: #4338CA;
+}
+
+[data-theme='dark'] .btn-accent {
+  background-color: #059669;
+}
+
+[data-theme='dark'] .btn-accent:hover {
+  background-color: #047857;
+}
+
+.tabs-segmented {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+  padding: 0.35rem;
+  background-color: var(--bg-surface-secondary);
+  border-radius: var(--radius-md);
+  margin-bottom: 1.75rem;
+  border: 1px solid var(--border-color);
+}
+
+.tabs-pills {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.app-toast {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  z-index: 2000;
+  color: #ffffff;
+  padding: 0.85rem 1.15rem;
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-xl);
+  font-weight: 600;
+  font-size: 0.92rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem;
+  max-width: 400px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.app-toast--success {
+  background-color: #059669;
+}
+
+.app-toast--info {
+  background-color: #4338CA;
+}
+
+.app-toast--warning {
+  background-color: #B45309;
+}
+
+.app-toast--error {
+  background-color: #DC2626;
+}
+
+.app-toast-message {
+  flex: 1;
+  line-height: 1.4;
+}
+
+.app-toast-close {
+  color: #ffffff;
+  opacity: 0.85;
+  font-size: 0.95rem;
+  padding: 0.2rem 0.4rem;
+  border-radius: var(--radius-sm);
+  flex-shrink: 0;
+  line-height: 1;
+}
+
+.app-toast-close:hover {
+  opacity: 1;
+  background-color: rgba(255, 255, 255, 0.18);
+}
+
 /* ============================================================
    HERO SECTION
    ============================================================ */
@@ -1843,6 +1961,13 @@
     width: 34px;
     height: 34px;
     font-size: 1rem;
+  }
+
+  .app-toast {
+    left: 1rem;
+    right: 1rem;
+    bottom: 1rem;
+    max-width: none;
   }
 }
 

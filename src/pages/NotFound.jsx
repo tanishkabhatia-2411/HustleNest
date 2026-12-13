@@ -1,5 +1,4 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
 import Button from '../components/Button';
 
 export const NotFound = () => {
@@ -17,21 +16,15 @@ export const NotFound = () => {
         </p>
 
         <div style={{ display: 'flex', gap: '1rem', justifyContent: 'center', flexWrap: 'wrap' }}>
-          <Link to="/">
-            <Button variant="primary" size="md">
-              Return Home 🏠
-            </Button>
-          </Link>
-          <Link to="/jobs">
-            <Button variant="outline" size="md">
-              Browse Active Jobs 💼
-            </Button>
-          </Link>
-          <Link to="/generate-cv">
-            <Button variant="accent" size="md">
-              Generate CV 📄
-            </Button>
-          </Link>
+          <Button to="/" variant="primary" size="md">
+            Return Home 🏠
+          </Button>
+          <Button to="/jobs" variant="outline" size="md">
+            Browse Active Jobs 💼
+          </Button>
+          <Button to="/generate-cv" variant="accent" size="md">
+            Generate CV 📄
+          </Button>
         </div>
       </div>
     </div>

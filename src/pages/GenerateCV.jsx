@@ -404,7 +404,8 @@ export const GenerateCV = ({ onSaveCV }) => {
         {/* Toast Notification */}
         {toastMessage && (
           <div
-            role="status"
+            role={toastType === 'error' ? 'alert' : 'status'}
+            aria-live={toastType === 'error' ? 'assertive' : 'polite'}
             style={{
               backgroundColor:
                 toastType === 'error'

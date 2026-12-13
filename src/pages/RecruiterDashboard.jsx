@@ -3,6 +3,7 @@ import Button from '../components/Button';
 import StatusBadge from '../components/StatusBadge';
 import Modal from '../components/Modal';
 import CVPreview from '../components/CVPreview';
+import Tabs from '../components/Tabs';
 import {
   SelectInput,
   SubmitButton,
@@ -368,27 +369,27 @@ export const RecruiterDashboard = ({
           </h2>
 
           {ownedJobs.length > 0 && (
-            <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }} role="group" aria-label="Filter recruiter jobs by status">
-              {['All', ...JOB_STATUSES].map((status) => {
-                const count = status === 'All' ? ownedJobs.length : jobCountsByStatus[status] || 0;
-                return (
-                  <Button
-                    key={status}
-                    type="button"
-                    size="sm"
-                    variant={jobStatusFilter === status ? 'primary' : 'outline'}
-                    aria-pressed={jobStatusFilter === status}
-                    onClick={() => setJobStatusFilter(status)}
-                  >
-                    {status} ({count})
-                  </Button>
-                );
-              })}
-            </div>
+            <Tabs
+              ariaLabel="Filter recruiter jobs by publication status"
+              variant="pills"
+              idPrefix="recruiter-job-tab"
+              activeTab={jobStatusFilter}
+              onChange={setJobStatusFilter}
+              tabs={['All', ...JOB_STATUSES].map((status) => ({
+                id: status,
+                label: `${status} (${status === 'All' ? ownedJobs.length : jobCountsByStatus[status] || 0})`,
+                panelId: 'recruiter-jobs-panel',
+              }))}
+            />
           )}
         </div>
 
         {/* Posted Jobs Table or Empty State */}
+        <div
+          id="recruiter-jobs-panel"
+          role={ownedJobs.length > 0 ? 'tabpanel' : undefined}
+          aria-labelledby={ownedJobs.length > 0 ? `recruiter-job-tab-${jobStatusFilter}` : undefined}
+        >
         {ownedJobs.length === 0 ? (
           <div className="empty-state" style={{ marginBottom: '3rem' }}>
             <div className="empty-icon">💼</div>
@@ -520,6 +521,7 @@ export const RecruiterDashboard = ({
             </table>
           </div>
         )}
+        </div>
 
         {/* Selected Job Applicants Drawer */}
         {selectedJobForApps && (

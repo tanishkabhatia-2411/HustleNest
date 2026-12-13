@@ -39,13 +39,12 @@ const DashboardCard = ({ icon, label, value, color, link }) => (
 
 // ─── Quick Link Button ────────────────────────────────────────────────────────
 const QuickLink = ({ icon, label, to }) => (
-  <Link to={to}>
-    <button
-      className="btn btn-outline btn-md"
-      style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}
-    >
-      {icon} {label}
-    </button>
+  <Link
+    to={to}
+    className="btn btn-outline btn-md"
+    style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}
+  >
+    <span aria-hidden="true">{icon}</span> {label}
   </Link>
 );
 
@@ -241,21 +240,15 @@ export const Home = ({
           />
 
           <div style={{ marginTop: '1.75rem', display: 'flex', gap: '1rem', justifyContent: 'center', flexWrap: 'wrap' }}>
-            <Link to="/jobs">
-              <Button variant="primary" size="lg">
-                Explore All Opportunities ({jobs.length})
-              </Button>
-            </Link>
-            <Link to="/generate-cv">
-              <Button variant="accent" size="lg">
-                📄 {savedCV ? 'View / Edit My CV' : 'Generate My CV'}
-              </Button>
-            </Link>
-            <Link to="/applications">
-              <Button variant="outline" size="lg">
-                Track Applications
-              </Button>
-            </Link>
+            <Button to="/jobs" variant="primary" size="lg">
+              Explore All Opportunities ({jobs.length})
+            </Button>
+            <Button to="/generate-cv" variant="accent" size="lg">
+              📄 {savedCV ? 'View / Edit My CV' : 'Generate My CV'}
+            </Button>
+            <Button to="/applications" variant="outline" size="lg">
+              Track Applications
+            </Button>
           </div>
 
           {/* Key Stats */}
@@ -290,9 +283,9 @@ export const Home = ({
                 Top hiring drives actively seeking candidates this week across national and remote markets
               </p>
             </div>
-            <Link to="/jobs">
-              <Button variant="outline" size="md">View All Opportunities →</Button>
-            </Link>
+            <Button to="/jobs" variant="outline" size="md">
+              View All Opportunities →
+            </Button>
           </div>
 
           <div className="jobs-grid">
@@ -347,8 +340,8 @@ export const Home = ({
             Filter opportunities by your preferred country and work mode (Remote, Hybrid, or Office) and submit your application today.
           </p>
           <div style={{ display: 'flex', gap: '1rem', justifyContent: 'center', flexWrap: 'wrap' }}>
-            <Link to="/jobs"><Button variant="accent" size="lg">Explore Active Jobs Now</Button></Link>
-            <Link to="/generate-cv"><Button variant="secondary" size="lg">Generate My Resume</Button></Link>
+            <Button to="/jobs" variant="accent" size="lg">Explore Active Jobs Now</Button>
+            <Button to="/generate-cv" variant="secondary" size="lg">Generate My Resume</Button>
           </div>
         </div>
       </section>

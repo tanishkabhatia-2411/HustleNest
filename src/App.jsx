@@ -102,6 +102,14 @@ export function App() {
     }, 4000);
   }, []);
 
+  const dismissToast = useCallback(() => {
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
+    setToast(null);
+  }, []);
+
   // Toggle Save Job
   const handleToggleSave = useCallback(
     (jobId) => {
@@ -265,32 +273,19 @@ export function App() {
       {/* Toast Banner */}
       {toast && (
         <div
-          role="status"
-          aria-live="polite"
-          style={{
-            position: 'fixed',
-            bottom: '24px',
-            right: '24px',
-            zIndex: 2000,
-            backgroundColor:
-              toast.type === 'error'
-                ? 'var(--status-error-text)'
-                : toast.type === 'info'
-                ? 'var(--primary-color)'
-                : 'var(--primary-color)',
-            color: 'white',
-            padding: '0.85rem 1.35rem',
-            borderRadius: 'var(--radius-md)',
-            boxShadow: 'var(--shadow-xl)',
-            fontWeight: 600,
-            fontSize: '0.92rem',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '0.5rem',
-            maxWidth: '380px',
-          }}
+          role={toast.type === 'error' ? 'alert' : 'status'}
+          aria-live={toast.type === 'error' ? 'assertive' : 'polite'}
+          className={`app-toast app-toast--${toast.type || 'success'}`}
         >
-          {toast.message}
+          <span className="app-toast-message">{toast.message}</span>
+          <button
+            type="button"
+            className="app-toast-close"
+            aria-label="Dismiss notification"
+            onClick={dismissToast}
+          >
+            ✕
+          </button>
         </div>
       )}
 

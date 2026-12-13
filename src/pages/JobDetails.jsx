@@ -1,5 +1,5 @@
 import React from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate } from 'react-router-dom';
 import Button from '../components/Button';
 import StatusBadge from '../components/StatusBadge';
 import { useApplications, useAuth } from '../hooks/useContextHooks';
@@ -25,11 +25,9 @@ export const JobDetails = ({ jobs = [], savedJobIds = [], onToggleSave, onApplyC
           <div className="empty-icon">❓</div>
           <h3 className="empty-title">Job Opportunity Not Found</h3>
           <p className="empty-desc">The job drive you are looking for may have closed or been removed.</p>
-          <Link to="/jobs">
-            <Button variant="primary" size="md">
-              Back to All Jobs
-            </Button>
-          </Link>
+          <Button to="/jobs" variant="primary" size="md">
+            Back to All Jobs
+          </Button>
         </div>
       </div>
     );
@@ -103,12 +101,15 @@ export const JobDetails = ({ jobs = [], savedJobIds = [], onToggleSave, onApplyC
             </div>
 
             <button
+              type="button"
               className={`bookmark-btn ${isSaved ? 'saved' : ''}`}
               onClick={() => onToggleSave(job.id)}
               style={{ fontSize: '1.75rem' }}
+              aria-label={isSaved ? `Remove ${job.title} from saved jobs` : `Save ${job.title} to bookmarks`}
+              aria-pressed={isSaved}
               title={isSaved ? 'Remove from saved' : 'Save job'}
             >
-              {isSaved ? '★' : '☆'}
+              <span aria-hidden="true">{isSaved ? '★' : '☆'}</span>
             </button>
           </div>
 
@@ -136,11 +137,9 @@ export const JobDetails = ({ jobs = [], savedJobIds = [], onToggleSave, onApplyC
                 </div>
               ) : isAcceptingApplications ? (
                 <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
-                  <Link to="/generate-cv">
-                    <Button variant="outline" size="lg">
-                      📄 Generate CV
-                    </Button>
-                  </Link>
+                  <Button to="/generate-cv" variant="outline" size="lg">
+                    📄 Generate CV
+                  </Button>
                   <Button variant="primary" size="lg" onClick={() => onApplyClick(job)}>
                     Apply Now 🚀
                   </Button>

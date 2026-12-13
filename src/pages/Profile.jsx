@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Link } from 'react-router-dom';
 import Button from '../components/Button';
 import {
   EmailInput,
@@ -214,11 +213,9 @@ export const Profile = ({ onUpdateUser, applicationsCount = 0 }) => {
             </div>
 
             <div style={{ marginTop: '1.5rem' }}>
-              <Link to="/generate-cv">
-                <Button variant={savedCV ? 'outline' : 'primary'} size="sm" style={{ width: '100%' }}>
-                  {savedCV ? '✏️ Edit Saved CV' : '📄 Generate CV Now'}
-                </Button>
-              </Link>
+              <Button to="/generate-cv" variant={savedCV ? 'outline' : 'primary'} size="sm" style={{ width: '100%' }}>
+                {savedCV ? '✏️ Edit Saved CV' : '📄 Generate CV Now'}
+              </Button>
             </div>
           </div>
 

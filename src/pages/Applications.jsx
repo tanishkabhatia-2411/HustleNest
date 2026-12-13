@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
 import StatusBadge from '../components/StatusBadge';
 import Button from '../components/Button';
+import Tabs from '../components/Tabs';
 import { useApplications, useAuth, useJobs } from '../hooks/useContextHooks';
 import { filterApplicationsForUser, getJobStatus } from '../utils/storage';
 
@@ -60,9 +60,9 @@ export const Applications = () => {
               Track all your global job submissions and live status updates in real-time.
             </p>
           </div>
-          <Link to="/generate-cv">
-            <Button variant="outline" size="md">📄 Generate / Edit My CV</Button>
-          </Link>
+          <Button to="/generate-cv" variant="outline" size="md">
+            📄 Generate / Edit My CV
+          </Button>
         </div>
 
         {withdrawError && (
@@ -104,26 +104,33 @@ export const Applications = () => {
 
         {/* Status Filter Tabs */}
         {applications.length > 0 && (
-          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '2rem' }}>
-            {['All', 'Applied', 'Under Review', 'Shortlisted', 'Interview', 'Offer', 'Rejected'].map((status) => (
-              <Button
-                key={status}
-                variant={statusFilter === status ? 'primary' : 'outline'}
-                size="sm"
-                onClick={() => setStatusFilter(status)}
-              >
-                {status}
-                {status === 'All'
-                  ? ` (${applications.length})`
-                  : counts[status]
-                  ? ` (${counts[status]})`
-                  : ''}
-              </Button>
-            ))}
+          <div style={{ marginBottom: '2rem' }}>
+            <Tabs
+              ariaLabel="Filter applications by status"
+              variant="pills"
+              idPrefix="app-status-tab"
+              activeTab={statusFilter}
+              onChange={setStatusFilter}
+              tabs={['All', 'Applied', 'Under Review', 'Shortlisted', 'Interview', 'Offer', 'Rejected'].map((status) => ({
+                id: status,
+                label:
+                  status === 'All'
+                    ? `All (${applications.length})`
+                    : counts[status]
+                      ? `${status} (${counts[status]})`
+                      : status,
+                panelId: 'applications-list-panel',
+              }))}
+            />
           </div>
         )}
 
         {/* Applications List */}
+        <div
+          id="applications-list-panel"
+          role={applications.length > 0 ? 'tabpanel' : undefined}
+          aria-labelledby={applications.length > 0 ? `app-status-tab-${statusFilter}` : undefined}
+        >
         {filteredApps.length > 0 ? (
           <div className="applications-list">
             {filteredApps.map((app) => {
@@ -168,13 +175,18 @@ export const Applications = () => {
 
                 <div style={{ display: 'flex', gap: '0.6rem', alignItems: 'center', flexWrap: 'wrap' }}>
                   {typeof app.resumeUrl === 'string' && /^https?:\/\//i.test(app.resumeUrl.trim()) && (
-                    <a href={app.resumeUrl.trim()} target="_blank" rel="noopener noreferrer">
-                      <Button variant="ghost" size="sm">🔗 Resume Link</Button>
+                    <a
+                      href={app.resumeUrl.trim()}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn btn-ghost btn-sm"
+                    >
+                      🔗 Resume Link
                     </a>
                   )}
-                  <Link to={`/jobs/${app.jobId}`}>
-                    <Button variant="outline" size="sm">View Job</Button>
-                  </Link>
+                  <Button to={`/jobs/${app.jobId}`} variant="outline" size="sm">
+                    View Job
+                  </Button>
 
                   {/* Withdraw application */}
                   {withdrawConfirmId === app.id ? (
@@ -211,11 +223,12 @@ export const Applications = () => {
                 ? 'Explore national and remote job drives and submit your application to start tracking here.'
                 : 'Switch your status filter to see other applications.'}
             </p>
-            <Link to="/jobs">
-              <Button variant="primary" size="md">Browse Global Opportunities 🚀</Button>
-            </Link>
+            <Button to="/jobs" variant="primary" size="md">
+              Browse Global Opportunities 🚀
+            </Button>
           </div>
         )}
+        </div>
       </div>
     </div>
   );
