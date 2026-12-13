@@ -24,7 +24,9 @@ export const ApplicationsProvider = ({ children }) => {
   // Withdraw / remove an application (with confirmation done by caller)
   const withdrawApplication = useCallback((appId, userId) => {
     const result = withdrawStoredApplication(appId, userId);
-    setApplications(result.applications);
+    if (result.success) {
+      setApplications(result.applications);
+    }
     return result;
   }, []);
 

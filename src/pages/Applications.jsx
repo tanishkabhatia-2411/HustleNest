@@ -36,7 +36,7 @@ export const Applications = () => {
       refreshJobs();
       setWithdrawError('');
     } else {
-      setWithdrawError('Could not withdraw the application. Please try again.');
+      setWithdrawError(result.message || 'Could not withdraw the application. Please try again.');
     }
     setWithdrawConfirmId(null);
   };
@@ -143,15 +143,15 @@ export const Applications = () => {
                     <span>📅 Applied: <strong>{app.appliedDate}</strong></span>
                     {app.college && <span>🎓 <strong>{app.college}</strong></span>}
                     {app.attachedCV && (
-                      <span style={{ color: 'var(--accent-color)', fontWeight: 600 }}>📄 HustleNest CV Attached</span>
+                      <span style={{ color: 'var(--accent-color)', fontWeight: 600 }}>📄 Saved CV Profile Included</span>
                     )}
                   </div>
                 </div>
 
                 <div style={{ display: 'flex', gap: '0.6rem', alignItems: 'center', flexWrap: 'wrap' }}>
-                  {app.resumeUrl && (
-                    <a href={app.resumeUrl.startsWith('http') ? app.resumeUrl : '#'} target="_blank" rel="noopener noreferrer">
-                      <Button variant="ghost" size="sm">📄 Resume</Button>
+                  {typeof app.resumeUrl === 'string' && /^https?:\/\//i.test(app.resumeUrl.trim()) && (
+                    <a href={app.resumeUrl.trim()} target="_blank" rel="noopener noreferrer">
+                      <Button variant="ghost" size="sm">🔗 Resume Link</Button>
                     </a>
                   )}
                   <Link to={`/jobs/${app.jobId}`}>

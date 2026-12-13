@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import Button from '../components/Button';
 import { COUNTRIES } from './Login';
@@ -21,6 +21,26 @@ export const Profile = ({ onUpdateUser, applicationsCount = 0 }) => {
   });
 
   const [message, setMessage] = useState('');
+  const [messageType, setMessageType] = useState('success');
+  const messageTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (messageTimerRef.current) clearTimeout(messageTimerRef.current);
+    };
+  }, []);
+
+  const showStatusMessage = (text, type = 'success') => {
+    if (messageTimerRef.current) {
+      clearTimeout(messageTimerRef.current);
+    }
+    setMessage(text);
+    setMessageType(type);
+    messageTimerRef.current = setTimeout(() => {
+      setMessage('');
+      messageTimerRef.current = null;
+    }, 4000);
+  };
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -29,12 +49,15 @@ export const Profile = ({ onUpdateUser, applicationsCount = 0 }) => {
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    onUpdateUser({
+    const result = onUpdateUser({
       ...user,
       ...formData,
     });
-    setMessage('✅ Profile preferences updated successfully!');
-    setTimeout(() => setMessage(''), 4000);
+    if (result && result.success === false) {
+      showStatusMessage(`❌ ${result.message || 'Could not save profile preferences.'}`, 'error');
+      return;
+    }
+    showStatusMessage('✅ Profile preferences updated successfully!', 'success');
   };
 
   return (
@@ -49,30 +72,27 @@ export const Profile = ({ onUpdateUser, applicationsCount = 0 }) => {
 
         {message && (
           <div
+            role="status"
             style={{
-              backgroundColor: 'var(--status-success-bg)',
-              color: 'var(--status-success-text)',
+              backgroundColor:
+                messageType === 'error' ? 'var(--status-error-bg)' : 'var(--status-success-bg)',
+              color:
+                messageType === 'error' ? 'var(--status-error-text)' : 'var(--status-success-text)',
               padding: '0.85rem 1.25rem',
               borderRadius: 'var(--radius-md)',
               marginBottom: '2rem',
               fontWeight: 600,
-              border: '1px solid var(--accent-color)',
+              border: `1px solid ${messageType === 'error' ? 'var(--status-error-text)' : 'var(--accent-color)'}`,
             }}
           >
             {message}
           </div>
         )}
 
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: '1fr 2fr',
-            gap: '2rem',
-            alignItems: 'flex-start',
-          }}
-        >
+        <div className="profile-layout-grid">
           {/* Left Summary Card */}
           <div
+            className="profile-summary-card"
             style={{
               backgroundColor: 'var(--bg-surface)',
               border: '1px solid var(--border-color)',
@@ -80,6 +100,7 @@ export const Profile = ({ onUpdateUser, applicationsCount = 0 }) => {
               padding: '1.75rem',
               boxShadow: 'var(--shadow-sm)',
               textAlign: 'center',
+              minWidth: 0,
             }}
           >
             <div
@@ -93,10 +114,10 @@ export const Profile = ({ onUpdateUser, applicationsCount = 0 }) => {
             >
               {(user?.name || user?.email || 'U').charAt(0).toUpperCase()}
             </div>
-            <h3 style={{ fontSize: '1.2rem', fontWeight: 700, color: 'var(--text-main)' }}>
+            <h3 style={{ fontSize: '1.2rem', fontWeight: 700, color: 'var(--text-main)', overflowWrap: 'anywhere' }}>
               {user?.name || 'Candidate User'}
             </h3>
-            <p style={{ fontSize: '0.88rem', color: 'var(--text-muted)', marginBottom: '1.25rem' }}>
+            <p style={{ fontSize: '0.88rem', color: 'var(--text-muted)', marginBottom: '1.25rem', overflowWrap: 'anywhere' }}>
               {user?.email}
             </p>
 
@@ -111,25 +132,25 @@ export const Profile = ({ onUpdateUser, applicationsCount = 0 }) => {
                 textAlign: 'left',
               }}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
                 <span style={{ color: 'var(--text-muted)' }}>Role:</span>
                 <strong style={{ textTransform: 'capitalize', color: 'var(--primary-color)' }}>
                   {user?.role || 'student'}
                 </strong>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
                 <span style={{ color: 'var(--text-muted)' }}>Country:</span>
                 <strong>{user?.country || 'India'}</strong>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
                 <span style={{ color: 'var(--text-muted)' }}>Saved Jobs:</span>
                 <strong>{savedJobsCount}</strong>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
                 <span style={{ color: 'var(--text-muted)' }}>Applications:</span>
                 <strong>{applicationsCount}</strong>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
                 <span style={{ color: 'var(--text-muted)' }}>Saved CV:</span>
                 <span
                   style={{
@@ -157,12 +178,14 @@ export const Profile = ({ onUpdateUser, applicationsCount = 0 }) => {
 
           {/* Right Preferences Form */}
           <div
+            className="profile-form-card"
             style={{
               backgroundColor: 'var(--bg-surface)',
               border: '1px solid var(--border-color)',
               borderRadius: 'var(--radius-lg)',
               padding: '2rem',
               boxShadow: 'var(--shadow-sm)',
+              minWidth: 0,
             }}
           >
             <h3

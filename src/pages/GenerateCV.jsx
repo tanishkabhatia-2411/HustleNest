@@ -1,7 +1,9 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Button from '../components/Button';
 import CVForm from '../components/CVForm';
 import CVPreview from '../components/CVPreview';
+import Modal from '../components/Modal';
+import { createDefaultCVData } from '../utils/cvDefaults';
 import { getUserCV, saveUserCV, deleteUserCV } from '../utils/storage';
 import { useAuth } from '../hooks/useContextHooks';
 
@@ -32,7 +34,6 @@ const generateAndDownloadPDF = async (cvData) => {
     const indigo = [67, 56, 202];  // #4338CA
     const dark   = [17, 24, 39];   // #111827
     const muted  = [75, 85, 99];   // #4B5563
-    const light  = [100, 116, 139]; // #64748B
 
     let y = margin; // current vertical cursor
 
@@ -156,7 +157,6 @@ const generateAndDownloadPDF = async (cvData) => {
           doc.setFontSize(9.5);
           doc.setTextColor(...dark);
           const rightText = edu.gradYear || '';
-          const nameWidth = doc.getStringUnitWidth(edu.college || '') * 9.5 / doc.internal.scaleFactor;
           doc.text(edu.college || '', margin, y);
           if (rightText) {
             doc.setFont('helvetica', 'normal');
@@ -293,42 +293,72 @@ export const GenerateCV = ({ onSaveCV }) => {
   // Read user from AuthContext instead of receiving as prop
   const { user, userId, savedCV: contextCV, refreshCV } = useAuth();
 
-  const [userCV, setUserCV] = useState(null);
+  const userCV = contextCV ?? getUserCV(userId);
+  const [prevUserId, setPrevUserId] = useState(userId);
   const [isEditing, setIsEditing] = useState(false);
+  const [draftCV, setDraftCV] = useState(() => createDefaultCVData(userCV));
   const [showConfirmDelete, setShowConfirmDelete] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
   const [toastType, setToastType] = useState('success');
   const [pdfLoading, setPdfLoading] = useState(false);
+  const toastTimerRef = useRef(null);
 
-  // Load user's own CV from localStorage on mount or when user changes
-  useEffect(() => {
-    const existing = getUserCV(userId);
-    setUserCV(existing || null);
+  if (userId !== prevUserId) {
+    setPrevUserId(userId);
     setIsEditing(false);
-  }, [userId]);
+    setDraftCV(createDefaultCVData(getUserCV(userId)));
+  }
 
-  const showLocalToast = (msg, type = 'success') => {
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
+  const showLocalToast = useCallback((msg, type = 'success') => {
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+    }
     setToastMessage(msg);
     setToastType(type);
-    setTimeout(() => setToastMessage(''), 5000);
+    toastTimerRef.current = setTimeout(() => {
+      setToastMessage('');
+      toastTimerRef.current = null;
+    }, 5000);
+  }, []);
+
+  const handleStartCreating = () => {
+    setDraftCV(createDefaultCVData(userCV));
+    setIsEditing(true);
   };
 
-  const handleStartCreating = () => setIsEditing(true);
+  const handleCancelEditing = () => {
+    setDraftCV(createDefaultCVData(userCV));
+    setIsEditing(false);
+  };
 
   const handleSaveForm = (formData) => {
-    saveUserCV(userId, formData);
-    setUserCV(formData);
+    const result = saveUserCV(userId, formData);
+    if (!result.success) {
+      showLocalToast(`❌ ${result.message || 'Could not save your resume.'}`, 'error');
+      return;
+    }
+    setDraftCV(createDefaultCVData(result.data));
     setIsEditing(false);
     refreshCV(userId);
-    if (onSaveCV) onSaveCV(formData);
+    if (onSaveCV) onSaveCV(result.data);
     showLocalToast('✅ Resume saved successfully to your candidate account!');
   };
 
   const handleDeleteCV = () => {
-    deleteUserCV(userId);
-    setUserCV(null);
-    setIsEditing(false);
+    const result = deleteUserCV(userId);
     setShowConfirmDelete(false);
+    if (!result.success) {
+      showLocalToast(`❌ ${result.message || 'Could not reset your resume.'}`, 'error');
+      return;
+    }
+    setDraftCV(createDefaultCVData(null));
+    setIsEditing(false);
     refreshCV(userId);
     if (onSaveCV) onSaveCV(null);
     showLocalToast('🗑️ Resume reset successfully.');
@@ -351,7 +381,7 @@ export const GenerateCV = ({ onSaveCV }) => {
         'error'
       );
     }
-  }, [userCV]);
+  }, [userCV, showLocalToast]);
 
   const handlePrintCV = () => printCV(userCV?.fullName);
 
@@ -430,7 +460,7 @@ export const GenerateCV = ({ onSaveCV }) => {
                 {hasCV ? 'Editing Your Resume' : 'Building Your Resume'} — {user?.name || 'Candidate'}
               </h2>
               {hasCV && (
-                <Button variant="outline" size="sm" onClick={() => setIsEditing(false)}>
+                <Button variant="outline" size="sm" onClick={handleCancelEditing}>
                   Cancel Editing
                 </Button>
               )}
@@ -440,8 +470,10 @@ export const GenerateCV = ({ onSaveCV }) => {
               <div>
                 <CVForm
                   initialData={userCV}
+                  value={draftCV}
+                  onChange={setDraftCV}
                   onSave={handleSaveForm}
-                  onCancel={hasCV ? () => setIsEditing(false) : null}
+                  onCancel={hasCV ? handleCancelEditing : null}
                 />
               </div>
               <div className="cv-preview-sticky no-print">
@@ -450,7 +482,7 @@ export const GenerateCV = ({ onSaveCV }) => {
                 >
                   📄 Live Resume Preview
                 </div>
-                <CVPreview cvData={userCV} />
+                <CVPreview cvData={draftCV} />
               </div>
             </div>
           </div>
@@ -479,7 +511,7 @@ export const GenerateCV = ({ onSaveCV }) => {
                   {userCV.fullName ? `${userCV.fullName}'s Resume` : 'Your Saved Resume'}
                 </h3>
                 <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', margin: 0 }}>
-                  Ready to download as a real PDF and attach to job applications.
+                  Ready to download as a real PDF, or include your saved CV profile data in job applications.
                 </p>
               </div>
 
@@ -499,7 +531,7 @@ export const GenerateCV = ({ onSaveCV }) => {
                   🖨️ Print CV
                 </Button>
 
-                <Button variant="secondary" size="md" onClick={() => setIsEditing(true)}>
+                <Button variant="secondary" size="md" onClick={handleStartCreating}>
                   ✏️ Edit CV
                 </Button>
 
@@ -536,31 +568,36 @@ export const GenerateCV = ({ onSaveCV }) => {
         )}
 
         {/* CONFIRM DELETE MODAL */}
-        {showConfirmDelete && (
-          <div className="modal-overlay" onClick={() => setShowConfirmDelete(false)}>
-            <div
-              className="modal-content"
-              style={{ maxWidth: '420px', textAlign: 'center' }}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div style={{ fontSize: '2.5rem', marginBottom: '0.75rem' }}>⚠️</div>
-              <h3 style={{ fontSize: '1.25rem', fontWeight: 700, marginBottom: '0.5rem', color: 'var(--text-main)' }}>
-                Reset Saved Resume?
-              </h3>
-              <p style={{ fontSize: '0.9rem', color: 'var(--text-muted)', marginBottom: '1.5rem' }}>
-                This will permanently delete your CV data. This action cannot be undone.
-              </p>
-              <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'center' }}>
-                <Button variant="outline" size="md" onClick={() => setShowConfirmDelete(false)}>
-                  Cancel
-                </Button>
-                <Button variant="danger" size="md" onClick={handleDeleteCV}>
-                  Yes, Reset CV
-                </Button>
-              </div>
-            </div>
+        <Modal
+          isOpen={showConfirmDelete}
+          onClose={() => setShowConfirmDelete(false)}
+          role="alertdialog"
+          ariaLabelledBy="reset-cv-modal-title"
+          ariaDescribedBy="reset-cv-modal-desc"
+          contentStyle={{ maxWidth: '420px', textAlign: 'center' }}
+        >
+          <div style={{ fontSize: '2.5rem', marginBottom: '0.75rem' }}>⚠️</div>
+          <h3
+            id="reset-cv-modal-title"
+            style={{ fontSize: '1.25rem', fontWeight: 700, marginBottom: '0.5rem', color: 'var(--text-main)' }}
+          >
+            Reset Saved Resume?
+          </h3>
+          <p
+            id="reset-cv-modal-desc"
+            style={{ fontSize: '0.9rem', color: 'var(--text-muted)', marginBottom: '1.5rem' }}
+          >
+            This will permanently delete your CV data. This action cannot be undone.
+          </p>
+          <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'center', flexWrap: 'wrap' }}>
+            <Button variant="outline" size="md" onClick={() => setShowConfirmDelete(false)}>
+              Cancel
+            </Button>
+            <Button variant="danger" size="md" onClick={handleDeleteCV}>
+              Yes, Reset CV
+            </Button>
           </div>
-        )}
+        </Modal>
       </div>
     </div>
   );

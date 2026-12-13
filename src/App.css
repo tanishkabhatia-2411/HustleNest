@@ -1354,10 +1354,30 @@
 }
 
 /* ============================================================
-   NO-PRINT UTILITY
+   PROFILE, RECRUITER DRAWER & AUTH RESPONSIVE LAYOUTS
    ============================================================ */
-.no-print {
-  /* visible by default, hidden on print */
+.profile-layout-grid {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: 2rem;
+  align-items: flex-start;
+}
+
+.recruiter-apps-drawer {
+  background-color: var(--bg-surface);
+  border: 2px solid var(--primary-color);
+  border-radius: var(--radius-lg);
+  padding: 2rem;
+  margin-bottom: 3rem;
+  box-shadow: var(--shadow-md);
+}
+
+.auth-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  padding: 2.5rem;
+  box-shadow: var(--shadow-xl);
 }
 
 /* ============================================================
@@ -1477,8 +1497,13 @@
   .cv-grid-2-1,
   .cv-grid-2-1-1,
   .cv-grid-cert,
-  .cv-grid-exp {
+  .cv-grid-exp,
+  .profile-layout-grid {
     grid-template-columns: 1fr;
+  }
+
+  .recruiter-apps-drawer {
+    padding: 1.25rem;
   }
 }
 
@@ -1499,10 +1524,6 @@
 
   .brand-logo {
     font-size: 1.2rem;
-  }
-
-  .brand-logo span:last-child {
-    /* Keep brand name visible */
   }
 
   .logo-badge {
@@ -1587,6 +1608,12 @@
 
   .work-mode-tabs {
     gap: 0.35rem;
+  }
+
+  .auth-card,
+  .profile-summary-card,
+  .profile-form-card {
+    padding: 1.25rem !important;
   }
 }
 

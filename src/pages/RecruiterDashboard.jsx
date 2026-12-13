@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Button from '../components/Button';
 import StatusBadge from '../components/StatusBadge';
+import Modal from '../components/Modal';
 import { COUNTRIES } from './Login';
 
 export const RecruiterDashboard = ({
@@ -12,6 +13,25 @@ export const RecruiterDashboard = ({
   const [showAddModal, setShowAddModal] = useState(false);
   const [selectedJobForApps, setSelectedJobForApps] = useState(null);
   const [successMsg, setSuccessMsg] = useState('');
+  const [submitError, setSubmitError] = useState('');
+  const bannerTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (bannerTimerRef.current) clearTimeout(bannerTimerRef.current);
+    };
+  }, []);
+
+  const showBanner = (msg) => {
+    if (bannerTimerRef.current) {
+      clearTimeout(bannerTimerRef.current);
+    }
+    setSuccessMsg(msg);
+    bannerTimerRef.current = setTimeout(() => {
+      setSuccessMsg('');
+      bannerTimerRef.current = null;
+    }, 5000);
+  };
 
   // Form State for new job
   const [jobForm, setJobForm] = useState({
@@ -56,12 +76,13 @@ export const RecruiterDashboard = ({
 
   const handleJobSubmit = (e) => {
     e.preventDefault();
+    setSubmitError('');
     if (validateForm()) {
       const skillsArray = jobForm.skillsInput
         ? jobForm.skillsInput.split(',').map((s) => s.trim()).filter(Boolean)
         : ['JavaScript', 'Communication'];
 
-      onAddNewJob({
+      const result = onAddNewJob({
         title: jobForm.title,
         company: jobForm.company,
         location: jobForm.location,
@@ -75,6 +96,11 @@ export const RecruiterDashboard = ({
         description: jobForm.description,
         deadline: jobForm.deadline || '2026-10-31',
       });
+
+      if (result && result.success === false) {
+        setSubmitError(result.message || 'Could not publish job drive. Please try again.');
+        return;
+      }
 
       setShowAddModal(false);
       setJobForm({
@@ -92,8 +118,7 @@ export const RecruiterDashboard = ({
         deadline: '',
       });
 
-      setSuccessMsg('🎉 Job drive successfully published to HustleNest! Candidates worldwide can now view and apply.');
-      setTimeout(() => setSuccessMsg(''), 5000);
+      showBanner('🎉 Job drive successfully published to HustleNest! Candidates worldwide can now view and apply.');
     }
   };
 
@@ -187,8 +212,8 @@ export const RecruiterDashboard = ({
 
         {/* Selected Job Applicants Drawer */}
         {selectedJobForApps && (
-          <div style={{ backgroundColor: 'var(--bg-surface)', border: '2px solid var(--primary-color)', borderRadius: 'var(--radius-lg)', padding: '2rem', marginBottom: '3rem', boxShadow: 'var(--shadow-md)' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
+          <div className="recruiter-apps-drawer">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '1rem' }}>
               <div>
                 <h3 style={{ fontSize: '1.3rem', fontWeight: 700, color: 'var(--text-main)' }}>
                   Candidates for "{selectedJobForApps.title}" ({selectedJobForApps.company})
@@ -219,38 +244,57 @@ export const RecruiterDashboard = ({
                   <tbody>
                     {applications
                       .filter((a) => a.jobId === selectedJobForApps.id)
-                      .map((app) => (
-                        <tr key={app.id}>
-                          <td><strong>{app.studentName}</strong></td>
-                          <td>{app.studentEmail}</td>
-                          <td>{app.college}</td>
-                          <td>
-                            {app.attachedCV ? (
-                              <span style={{ color: 'var(--accent-color)', fontWeight: 600 }}>📄 HustleNest CV</span>
-                            ) : (
-                              <a href={app.resumeUrl || '#'} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--primary-color)', textDecoration: 'underline' }}>
-                                Link 🔗
-                              </a>
-                            )}
-                          </td>
-                          <td>{app.appliedDate}</td>
-                          <td><StatusBadge status={app.status} /></td>
-                          <td>
-                            <select
-                              className="filter-select"
-                              style={{ padding: '0.35rem 0.5rem', fontSize: '0.85rem' }}
-                              value={app.status}
-                              onChange={(e) => onUpdateAppStatus(app.id, e.target.value)}
-                            >
-                              <option value="Applied">Applied</option>
-                              <option value="Shortlisted">Shortlisted</option>
-                              <option value="Interview">Interview</option>
-                              <option value="Offer">Offer</option>
-                              <option value="Rejected">Rejected</option>
-                            </select>
-                          </td>
-                        </tr>
-                      ))}
+                      .map((app) => {
+                        const hasExternalUrl =
+                          typeof app.resumeUrl === 'string' && /^https?:\/\//i.test(app.resumeUrl.trim());
+                        return (
+                          <tr key={app.id}>
+                            <td><strong>{app.studentName}</strong></td>
+                            <td>{app.studentEmail}</td>
+                            <td>{app.college}</td>
+                            <td>
+                              {app.attachedCV && (
+                                <span style={{ color: 'var(--accent-color)', fontWeight: 600 }}>
+                                  📄 Saved CV Data
+                                </span>
+                              )}
+                              {hasExternalUrl && (
+                                <>
+                                  {app.attachedCV && ' • '}
+                                  <a
+                                    href={app.resumeUrl.trim()}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    style={{ color: 'var(--primary-color)', textDecoration: 'underline' }}
+                                  >
+                                    Link 🔗
+                                  </a>
+                                </>
+                              )}
+                              {!app.attachedCV && !hasExternalUrl && (
+                                <span style={{ color: 'var(--text-light)' }}>Not provided</span>
+                              )}
+                            </td>
+                            <td>{app.appliedDate}</td>
+                            <td><StatusBadge status={app.status} /></td>
+                            <td>
+                              <select
+                                className="filter-select"
+                                aria-label={`Update status for ${app.studentName}`}
+                                style={{ padding: '0.35rem 0.5rem', fontSize: '0.85rem' }}
+                                value={app.status}
+                                onChange={(e) => onUpdateAppStatus(app.id, e.target.value)}
+                              >
+                                <option value="Applied">Applied</option>
+                                <option value="Shortlisted">Shortlisted</option>
+                                <option value="Interview">Interview</option>
+                                <option value="Offer">Offer</option>
+                                <option value="Rejected">Rejected</option>
+                              </select>
+                            </td>
+                          </tr>
+                        );
+                      })}
                   </tbody>
                 </table>
               </div>
@@ -263,152 +307,195 @@ export const RecruiterDashboard = ({
         )}
 
         {/* Modal for Adding New Job */}
-        {showAddModal && (
-          <div className="modal-overlay" onClick={() => setShowAddModal(false)}>
-            <div className="modal-content" onClick={(e) => e.stopPropagation()}>
-              <div className="modal-header">
-                <h2>Publish New Global Job Drive</h2>
-                <button className="close-btn" onClick={() => setShowAddModal(false)}>
-                  ✕
-                </button>
+        <Modal
+          isOpen={showAddModal}
+          onClose={() => {
+            setShowAddModal(false);
+            setSubmitError('');
+          }}
+          ariaLabelledBy="add-job-modal-title"
+        >
+          <div className="modal-header">
+            <h2 id="add-job-modal-title">Publish New Global Job Drive</h2>
+            <button
+              type="button"
+              className="close-btn"
+              aria-label="Close publish job modal"
+              onClick={() => {
+                setShowAddModal(false);
+                setSubmitError('');
+              }}
+            >
+              ✕
+            </button>
+          </div>
+
+          {submitError && (
+            <div
+              role="alert"
+              style={{
+                backgroundColor: 'var(--status-error-bg)',
+                color: 'var(--status-error-text)',
+                padding: '0.75rem 1rem',
+                borderRadius: 'var(--radius-md)',
+                marginBottom: '1.25rem',
+                fontSize: '0.88rem',
+                fontWeight: 600,
+              }}
+            >
+              {submitError}
+            </div>
+          )}
+
+          <form onSubmit={handleJobSubmit}>
+            <div className="form-group">
+              <label className="form-label" htmlFor="job-title">Job Title *</label>
+              <input
+                id="job-title"
+                type="text"
+                name="title"
+                className="form-input"
+                value={jobForm.title}
+                onChange={handleInputChange}
+                placeholder="e.g. Frontend Engineer"
+              />
+              {formErrors.title && <span className="form-error">{formErrors.title}</span>}
+            </div>
+
+            <div className="form-group">
+              <label className="form-label" htmlFor="job-company">Company Name *</label>
+              <input
+                id="job-company"
+                type="text"
+                name="company"
+                className="form-input"
+                value={jobForm.company}
+                onChange={handleInputChange}
+                placeholder="e.g. Stripe or Google"
+              />
+              {formErrors.company && <span className="form-error">{formErrors.company}</span>}
+            </div>
+
+            <div className="cv-grid-3">
+              <div className="form-group">
+                <label className="form-label" htmlFor="job-workMode">Work Mode</label>
+                <select id="job-workMode" name="workMode" className="form-select" value={jobForm.workMode} onChange={handleInputChange}>
+                  <option value="Remote">Remote / WFH</option>
+                  <option value="Office">Office / On-site</option>
+                  <option value="Hybrid">Hybrid</option>
+                </select>
               </div>
 
-              <form onSubmit={handleJobSubmit}>
-                <div className="form-group">
-                  <label className="form-label">Job Title *</label>
-                  <input
-                    type="text"
-                    name="title"
-                    className="form-input"
-                    value={jobForm.title}
-                    onChange={handleInputChange}
-                    placeholder="e.g. Frontend Engineer"
-                  />
-                  {formErrors.title && <span className="form-error">{formErrors.title}</span>}
-                </div>
+              <div className="form-group">
+                <label className="form-label" htmlFor="job-country">Country</label>
+                <select id="job-country" name="country" className="form-select" value={jobForm.country} onChange={handleInputChange}>
+                  {COUNTRIES.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-                <div className="form-group">
-                  <label className="form-label">Company Name *</label>
-                  <input
-                    type="text"
-                    name="company"
-                    className="form-input"
-                    value={jobForm.company}
-                    onChange={handleInputChange}
-                    placeholder="e.g. Stripe or Google"
-                  />
-                  {formErrors.company && <span className="form-error">{formErrors.company}</span>}
-                </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '1rem' }}>
-                  <div className="form-group">
-                    <label className="form-label">Work Mode</label>
-                    <select name="workMode" className="form-select" value={jobForm.workMode} onChange={handleInputChange}>
-                      <option value="Remote">Remote / WFH</option>
-                      <option value="Office">Office / On-site</option>
-                      <option value="Hybrid">Hybrid</option>
-                    </select>
-                  </div>
-
-                  <div className="form-group">
-                    <label className="form-label">Country</label>
-                    <select name="country" className="form-select" value={jobForm.country} onChange={handleInputChange}>
-                      {COUNTRIES.map((c) => (
-                        <option key={c} value={c}>
-                          {c}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="form-group">
-                    <label className="form-label">Offer Type</label>
-                    <select name="type" className="form-select" value={jobForm.type} onChange={handleInputChange}>
-                      <option value="Full-time">Full-time</option>
-                      <option value="Internship">Internship</option>
-                      <option value="Part-time">Part-time</option>
-                      <option value="Contract">Contract</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
-                  <div className="form-group">
-                    <label className="form-label">Salary / Stipend *</label>
-                    <input
-                      type="text"
-                      name="salary"
-                      className="form-input"
-                      value={jobForm.salary}
-                      onChange={handleInputChange}
-                      placeholder="e.g. $90,000 / yr or ₹15 LPA"
-                    />
-                    {formErrors.salary && <span className="form-error">{formErrors.salary}</span>}
-                  </div>
-
-                  <div className="form-group">
-                    <label className="form-label">Location / City</label>
-                    <input
-                      type="text"
-                      name="location"
-                      className="form-input"
-                      value={jobForm.location}
-                      onChange={handleInputChange}
-                      placeholder="e.g. Bengaluru, India"
-                    />
-                  </div>
-                </div>
-
-                <div className="form-group">
-                  <label className="form-label">Required Skills (Comma separated)</label>
-                  <input
-                    type="text"
-                    name="skillsInput"
-                    className="form-input"
-                    value={jobForm.skillsInput}
-                    onChange={handleInputChange}
-                    placeholder="React, JavaScript, Node.js, SQL"
-                  />
-                </div>
-
-                <div className="form-group">
-                  <label className="form-label">Eligibility Criteria *</label>
-                  <input
-                    type="text"
-                    name="eligibility"
-                    className="form-input"
-                    value={jobForm.eligibility}
-                    onChange={handleInputChange}
-                    placeholder="Bachelor's degree in CS/IT (Batch 2025/2026)"
-                  />
-                  {formErrors.eligibility && <span className="form-error">{formErrors.eligibility}</span>}
-                </div>
-
-                <div className="form-group">
-                  <label className="form-label">Job Description *</label>
-                  <textarea
-                    name="description"
-                    rows="3"
-                    className="form-textarea"
-                    value={jobForm.description}
-                    onChange={handleInputChange}
-                    placeholder="Provide overview of key responsibilities..."
-                  />
-                  {formErrors.description && <span className="form-error">{formErrors.description}</span>}
-                </div>
-
-                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', marginTop: '1.5rem' }}>
-                  <Button variant="outline" size="md" onClick={() => setShowAddModal(false)} type="button">
-                    Cancel
-                  </Button>
-                  <Button variant="primary" size="md" type="submit">
-                    Publish Drive
-                  </Button>
-                </div>
-              </form>
+              <div className="form-group">
+                <label className="form-label" htmlFor="job-type">Offer Type</label>
+                <select id="job-type" name="type" className="form-select" value={jobForm.type} onChange={handleInputChange}>
+                  <option value="Full-time">Full-time</option>
+                  <option value="Internship">Internship</option>
+                  <option value="Part-time">Part-time</option>
+                  <option value="Contract">Contract</option>
+                </select>
+              </div>
             </div>
-          </div>
-        )}
+
+            <div className="cv-grid-2">
+              <div className="form-group">
+                <label className="form-label" htmlFor="job-salary">Salary / Stipend *</label>
+                <input
+                  id="job-salary"
+                  type="text"
+                  name="salary"
+                  className="form-input"
+                  value={jobForm.salary}
+                  onChange={handleInputChange}
+                  placeholder="e.g. $90,000 / yr or ₹15 LPA"
+                />
+                {formErrors.salary && <span className="form-error">{formErrors.salary}</span>}
+              </div>
+
+              <div className="form-group">
+                <label className="form-label" htmlFor="job-location">Location / City</label>
+                <input
+                  id="job-location"
+                  type="text"
+                  name="location"
+                  className="form-input"
+                  value={jobForm.location}
+                  onChange={handleInputChange}
+                  placeholder="e.g. Bengaluru, India"
+                />
+              </div>
+            </div>
+
+            <div className="form-group">
+              <label className="form-label" htmlFor="job-skills">Required Skills (Comma separated)</label>
+              <input
+                id="job-skills"
+                type="text"
+                name="skillsInput"
+                className="form-input"
+                value={jobForm.skillsInput}
+                onChange={handleInputChange}
+                placeholder="React, JavaScript, Node.js, SQL"
+              />
+            </div>
+
+            <div className="form-group">
+              <label className="form-label" htmlFor="job-eligibility">Eligibility Criteria *</label>
+              <input
+                id="job-eligibility"
+                type="text"
+                name="eligibility"
+                className="form-input"
+                value={jobForm.eligibility}
+                onChange={handleInputChange}
+                placeholder="Bachelor's degree in CS/IT (Batch 2025/2026)"
+              />
+              {formErrors.eligibility && <span className="form-error">{formErrors.eligibility}</span>}
+            </div>
+
+            <div className="form-group">
+              <label className="form-label" htmlFor="job-description">Job Description *</label>
+              <textarea
+                id="job-description"
+                name="description"
+                rows="3"
+                className="form-textarea"
+                value={jobForm.description}
+                onChange={handleInputChange}
+                placeholder="Provide overview of key responsibilities..."
+              />
+              {formErrors.description && <span className="form-error">{formErrors.description}</span>}
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', marginTop: '1.5rem', flexWrap: 'wrap' }}>
+              <Button
+                variant="outline"
+                size="md"
+                onClick={() => {
+                  setShowAddModal(false);
+                  setSubmitError('');
+                }}
+                type="button"
+              >
+                Cancel
+              </Button>
+              <Button variant="primary" size="md" type="submit">
+                Publish Drive
+              </Button>
+            </div>
+          </form>
+        </Modal>
       </div>
     </div>
   );

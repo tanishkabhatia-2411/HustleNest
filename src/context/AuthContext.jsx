@@ -22,18 +22,23 @@ export const AuthProvider = ({ children }) => {
   // Login: save user to localStorage and update state
   const login = useCallback((userData) => {
     const userWithId = userData.id ? userData : { ...userData, id: getUserId(userData) };
-    saveStoredUser(userWithId);
-    setUser(userWithId);
-    const uid = getUserId(userWithId);
+    const result = saveStoredUser(userWithId);
+    if (!result.success) {
+      return result;
+    }
+    setUser(result.user);
+    const uid = getUserId(result.user);
     setSavedCV(getUserCV(uid));
+    return result;
   }, []);
 
   // Logout: reset to guest state
   const logout = useCallback(() => {
     const guestUser = { isLogged: false, role: 'student', name: '', email: '' };
-    saveStoredUser(guestUser);
+    const result = saveStoredUser(guestUser);
     setUser(guestUser);
     setSavedCV(null);
+    return result;
   }, []);
 
   // Update savedCV (after CV is saved or deleted)

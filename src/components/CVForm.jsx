@@ -1,72 +1,30 @@
 import React, { useState } from 'react';
 import Button from './Button';
 import { COUNTRIES } from '../pages/Login';
+import { createDefaultCVData } from '../utils/cvDefaults';
 
-export const CVForm = ({ initialData, onSave, onCancel }) => {
-  const [formData, setFormData] = useState(
-    initialData || {
-      fullName: '',
-      email: '',
-      phone: '',
-      country: 'India',
-      city: '',
-      title: '',
-      linkedin: '',
-      github: '',
-      portfolio: '',
-      targetRole: 'Software Developer',
-      workMode: 'Any',
-      searchLocation: 'Worldwide',
-      employmentType: 'Full-time',
-      summary: '',
-      education: [
-        {
-          id: 'edu-1',
-          college: '',
-          degree: '',
-          gradYear: '',
-          cgpa: '',
-        },
-      ],
-      skills: [],
-      newSkillInput: '',
-      projects: [
-        {
-          id: 'proj-1',
-          title: '',
-          description: '',
-          technologies: '',
-          link: '',
-        },
-      ],
-      certifications: [
-        {
-          id: 'cert-1',
-          name: '',
-          issuer: '',
-          date: '',
-        },
-      ],
-      experience: [
-        {
-          id: 'exp-1',
-          title: '',
-          company: '',
-          duration: '',
-          responsibilities: '',
-        },
-      ],
+export const CVForm = ({ initialData, value, onChange, onSave, onCancel }) => {
+  const [internalData, setInternalData] = useState(() => createDefaultCVData(initialData));
+  const formData = value ?? internalData;
+
+  const updateFormData = (updater) => {
+    const nextData = typeof updater === 'function' ? updater(formData) : updater;
+    if (value === undefined) {
+      setInternalData(nextData);
     }
-  );
+    if (onChange) {
+      onChange(nextData);
+    }
+  };
 
   const handleTextChange = (e) => {
-    const { name, value } = e.target;
-    setFormData((prev) => ({ ...prev, [name]: value }));
+    const { name, value: fieldValue } = e.target;
+    updateFormData((prev) => ({ ...prev, [name]: fieldValue }));
   };
 
   // Education Handlers
   const handleAddEducation = () => {
-    setFormData((prev) => ({
+    updateFormData((prev) => ({
       ...prev,
       education: [
         ...prev.education,
@@ -76,16 +34,16 @@ export const CVForm = ({ initialData, onSave, onCancel }) => {
   };
 
   const handleRemoveEducation = (id) => {
-    setFormData((prev) => ({
+    updateFormData((prev) => ({
       ...prev,
       education: prev.education.filter((item) => item.id !== id),
     }));
   };
 
-  const handleEducationChange = (id, field, value) => {
-    setFormData((prev) => ({
+  const handleEducationChange = (id, field, fieldValue) => {
+    updateFormData((prev) => ({
       ...prev,
-      education: prev.education.map((item) => (item.id === id ? { ...item, [field]: value } : item)),
+      education: prev.education.map((item) => (item.id === id ? { ...item, [field]: fieldValue } : item)),
     }));
   };
 
@@ -94,18 +52,18 @@ export const CVForm = ({ initialData, onSave, onCancel }) => {
     if (!formData.newSkillInput.trim()) return;
     const skillName = formData.newSkillInput.trim();
     if (!formData.skills.includes(skillName)) {
-      setFormData((prev) => ({
+      updateFormData((prev) => ({
         ...prev,
         skills: [...prev.skills, skillName],
         newSkillInput: '',
       }));
     } else {
-      setFormData((prev) => ({ ...prev, newSkillInput: '' }));
+      updateFormData((prev) => ({ ...prev, newSkillInput: '' }));
     }
   };
 
   const handleRemoveSkill = (skillToRemove) => {
-    setFormData((prev) => ({
+    updateFormData((prev) => ({
       ...prev,
       skills: prev.skills.filter((s) => s !== skillToRemove),
     }));
@@ -113,7 +71,7 @@ export const CVForm = ({ initialData, onSave, onCancel }) => {
 
   // Project Handlers
   const handleAddProject = () => {
-    setFormData((prev) => ({
+    updateFormData((prev) => ({
       ...prev,
       projects: [
         ...prev.projects,
@@ -123,22 +81,22 @@ export const CVForm = ({ initialData, onSave, onCancel }) => {
   };
 
   const handleRemoveProject = (id) => {
-    setFormData((prev) => ({
+    updateFormData((prev) => ({
       ...prev,
       projects: prev.projects.filter((item) => item.id !== id),
     }));
   };
 
-  const handleProjectChange = (id, field, value) => {
-    setFormData((prev) => ({
+  const handleProjectChange = (id, field, fieldValue) => {
+    updateFormData((prev) => ({
       ...prev,
-      projects: prev.projects.map((item) => (item.id === id ? { ...item, [field]: value } : item)),
+      projects: prev.projects.map((item) => (item.id === id ? { ...item, [field]: fieldValue } : item)),
     }));
   };
 
   // Certification Handlers
   const handleAddCertification = () => {
-    setFormData((prev) => ({
+    updateFormData((prev) => ({
       ...prev,
       certifications: [
         ...prev.certifications,
@@ -148,22 +106,22 @@ export const CVForm = ({ initialData, onSave, onCancel }) => {
   };
 
   const handleRemoveCertification = (id) => {
-    setFormData((prev) => ({
+    updateFormData((prev) => ({
       ...prev,
       certifications: prev.certifications.filter((item) => item.id !== id),
     }));
   };
 
-  const handleCertificationChange = (id, field, value) => {
-    setFormData((prev) => ({
+  const handleCertificationChange = (id, field, fieldValue) => {
+    updateFormData((prev) => ({
       ...prev,
-      certifications: prev.certifications.map((item) => (item.id === id ? { ...item, [field]: value } : item)),
+      certifications: prev.certifications.map((item) => (item.id === id ? { ...item, [field]: fieldValue } : item)),
     }));
   };
 
   // Work Experience Handlers
   const handleAddExperience = () => {
-    setFormData((prev) => ({
+    updateFormData((prev) => ({
       ...prev,
       experience: [
         ...prev.experience,
@@ -173,16 +131,16 @@ export const CVForm = ({ initialData, onSave, onCancel }) => {
   };
 
   const handleRemoveExperience = (id) => {
-    setFormData((prev) => ({
+    updateFormData((prev) => ({
       ...prev,
       experience: prev.experience.filter((item) => item.id !== id),
     }));
   };
 
-  const handleExperienceChange = (id, field, value) => {
-    setFormData((prev) => ({
+  const handleExperienceChange = (id, field, fieldValue) => {
+    updateFormData((prev) => ({
       ...prev,
-      experience: prev.experience.map((item) => (item.id === id ? { ...item, [field]: value } : item)),
+      experience: prev.experience.map((item) => (item.id === id ? { ...item, [field]: fieldValue } : item)),
     }));
   };
 
@@ -191,7 +149,6 @@ export const CVForm = ({ initialData, onSave, onCancel }) => {
     const role = formData.targetRole || 'Software Development';
     const skillsList = formData.skills.length > 0 ? formData.skills.slice(0, 5).join(', ') : '';
     const edu = formData.education[0]?.degree || '';
-    const name = formData.fullName ? formData.fullName.split(' ')[0] : 'I';
 
     let generated = '';
     if (edu && skillsList) {
@@ -204,7 +161,7 @@ export const CVForm = ({ initialData, onSave, onCancel }) => {
       generated = `Ambitious ${role} candidate eager to apply academic knowledge to real-world challenges. Passionate about building impactful software and contributing to global technology teams.`;
     }
 
-    setFormData((prev) => ({ ...prev, summary: generated }));
+    updateFormData((prev) => ({ ...prev, summary: generated }));
   };
 
   const handleSubmit = (e) => {
@@ -480,7 +437,7 @@ export const CVForm = ({ initialData, onSave, onCancel }) => {
             className="form-input"
             style={{ flex: 1, minWidth: '160px' }}
             value={formData.newSkillInput}
-            onChange={(e) => setFormData((prev) => ({ ...prev, newSkillInput: e.target.value }))}
+            onChange={(e) => updateFormData((prev) => ({ ...prev, newSkillInput: e.target.value }))}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 e.preventDefault();

@@ -1,4 +1,4 @@
-import { INITIAL_JOBS } from '../data/jobs';
+import { INITIAL_JOBS } from '../data/jobs.js';
 
 const KEYS = {
   JOBS: 'hustlenest_jobs',
@@ -90,10 +90,12 @@ export const getStoredTheme = () => {
 
 export const saveStoredTheme = (theme) => {
   try {
-    localStorage.setItem(KEYS.THEME, theme);
     document.documentElement.setAttribute('data-theme', theme);
+    localStorage.setItem(KEYS.THEME, theme);
+    return { success: true };
   } catch (error) {
     console.error('Error saving theme:', error);
+    return { success: false, message: 'Could not save theme preference.' };
   }
 };
 
@@ -111,7 +113,9 @@ export const getUserCV = (userId) => {
 };
 
 export const saveUserCV = (userId, cvData) => {
-  if (!userId) return;
+  if (!userId || userId === 'guest') {
+    return { success: false, message: 'Please sign in to save your CV.' };
+  }
   try {
     const key = `hustlenest_cv_${userId}`;
     const dataToSave = {
@@ -119,18 +123,30 @@ export const saveUserCV = (userId, cvData) => {
       updatedAt: new Date().toISOString(),
     };
     localStorage.setItem(key, JSON.stringify(dataToSave));
+    return { success: true, data: dataToSave };
   } catch (error) {
     console.error(`Error saving CV for user ${userId}:`, error);
+    return {
+      success: false,
+      message: 'Could not save your CV to browser storage. Please check available storage space.',
+    };
   }
 };
 
 export const deleteUserCV = (userId) => {
-  if (!userId) return;
+  if (!userId || userId === 'guest') {
+    return { success: false, message: 'Unable to identify your account.' };
+  }
   try {
     const key = `hustlenest_cv_${userId}`;
     localStorage.removeItem(key);
+    return { success: true };
   } catch (error) {
     console.error(`Error deleting CV for user ${userId}:`, error);
+    return {
+      success: false,
+      message: 'Could not reset your CV in browser storage. Please try again.',
+    };
   }
 };
 
@@ -167,7 +183,10 @@ export const getStoredJobs = () => {
     ...recruiterJobs,
     ...legacyLiveJobs,
     ...liveJobs,
-  ]);
+  ]).map((job) => ({
+    ...job,
+    applicantsCount: Math.max(0, Number(job.applicantsCount) || 0),
+  }));
 };
 
 export const saveStoredJobs = (jobs) => {
@@ -209,10 +228,38 @@ export const saveStoredJobs = (jobs) => {
 
 export const saveLiveJobs = (jobs) => {
   try {
-    const normalizedJobs = jobs.map((job) => ({ ...job, isApiJob: true }));
-    localStorage.setItem(KEYS.LIVE_JOBS, JSON.stringify(uniqueJobs(normalizedJobs)));
+    if (!Array.isArray(jobs)) throw new TypeError('Live jobs must be an array.');
+    const existingLiveById = new Map(
+      readArray(KEYS.LIVE_JOBS)
+        .filter((job) => job && typeof job.id === 'string')
+        .map((job) => [job.id, job])
+    );
+    const storedApps = readArray(KEYS.APPLICATIONS);
+    const appsCountByJobId = storedApps.reduce((acc, app) => {
+      if (app?.jobId) acc.set(app.jobId, (acc.get(app.jobId) || 0) + 1);
+      return acc;
+    }, new Map());
+
+    const normalizedJobs = uniqueJobs(
+      jobs.map((job) => {
+        const existingCount = Number(existingLiveById.get(job?.id)?.applicantsCount) || 0;
+        const storedAppCount = appsCountByJobId.get(job?.id) || 0;
+        const incomingCount = Number(job?.applicantsCount) || 0;
+        return {
+          ...job,
+          isApiJob: true,
+          applicantsCount: Math.max(0, incomingCount, existingCount, storedAppCount),
+        };
+      })
+    );
+    localStorage.setItem(KEYS.LIVE_JOBS, JSON.stringify(normalizedJobs));
+    return { success: true, jobs: normalizedJobs };
   } catch (error) {
     console.error('Error saving live jobs:', error);
+    return {
+      success: false,
+      message: 'Could not save live job listings to browser storage.',
+    };
   }
 };
 
@@ -234,8 +281,14 @@ export const addNewJob = (newJobData, recruiterId) => {
     recruiterId,
   };
   const updatedJobs = [newJob, ...currentJobs];
-  saveStoredJobs(updatedJobs);
-  return updatedJobs;
+  if (!saveStoredJobs(updatedJobs)) {
+    return {
+      success: false,
+      jobs: currentJobs,
+      message: 'Could not save the job listing to browser storage. Please try again.',
+    };
+  }
+  return { success: true, job: newJob, jobs: updatedJobs };
 };
 
 // Stored Applications
@@ -261,8 +314,14 @@ export const saveStoredApplications = (applications) => {
 
 // Submit candidate application
 export const addApplication = (appData) => {
+  if (!appData?.jobId) {
+    return { success: false, message: 'Invalid job selected for application.' };
+  }
   const currentApps = getStoredApplications();
   const userId = appData.userId || (appData.studentEmail ? getUserId({ email: appData.studentEmail }) : null);
+  if (!userId || userId === 'guest') {
+    return { success: false, message: 'Please sign in before submitting an application.' };
+  }
   const exists = currentApps.some(
     (app) => app.jobId === appData.jobId && normalizeApplicationUserId(app) === userId
   );
@@ -279,7 +338,7 @@ export const addApplication = (appData) => {
       year: 'numeric',
     }),
     ...appData,
-    ...(userId ? { userId } : {}),
+    userId,
   };
 
   const updatedApps = [newApp, ...currentApps];
@@ -303,23 +362,45 @@ export const addApplication = (appData) => {
 export const withdrawStoredApplication = (appId, userId) => {
   const currentApps = getStoredApplications();
   const application = currentApps.find((app) => app.id === appId);
-  if (!application || normalizeApplicationUserId(application) !== userId) {
-    return { applications: currentApps, jobId: null, success: false };
+  if (!application || !userId || normalizeApplicationUserId(application) !== userId) {
+    return {
+      applications: currentApps,
+      jobId: null,
+      success: false,
+      message: 'Application not found or you do not have permission to withdraw it.',
+    };
   }
 
   const updatedApps = currentApps.filter((app) => app.id !== appId);
+  const remainingAppsForJob = updatedApps.filter((app) => app.jobId === application.jobId).length;
   const jobs = getStoredJobs();
   const updatedJobs = jobs.map((job) =>
     job.id === application.jobId
-      ? { ...job, applicantsCount: Math.max(0, (Number(job.applicantsCount) || 0) - 1) }
+      ? {
+          ...job,
+          applicantsCount: Math.max(
+            remainingAppsForJob,
+            Math.max(0, (Number(job.applicantsCount) || 0) - 1)
+          ),
+        }
       : job
   );
   if (!saveStoredJobs(updatedJobs)) {
-    return { applications: currentApps, jobId: null, success: false };
+    return {
+      applications: currentApps,
+      jobId: null,
+      success: false,
+      message: 'Could not update job count during withdrawal. Please try again.',
+    };
   }
   if (!saveStoredApplications(updatedApps)) {
     saveStoredJobs(jobs);
-    return { applications: currentApps, jobId: null, success: false };
+    return {
+      applications: currentApps,
+      jobId: null,
+      success: false,
+      message: 'Could not withdraw the application. Please try again.',
+    };
   }
 
   return { applications: updatedApps, jobId: application.jobId, success: true };
@@ -328,10 +409,20 @@ export const withdrawStoredApplication = (appId, userId) => {
 // Update application status
 export const updateApplicationStatus = (appId, newStatus) => {
   const apps = getStoredApplications();
+  const exists = apps.some((app) => app.id === appId);
+  if (!exists || typeof newStatus !== 'string' || !newStatus.trim()) {
+    return {
+      applications: apps,
+      success: false,
+      message: 'Could not find the application or status is invalid.',
+    };
+  }
   const updatedApps = apps.map((app) => (app.id === appId ? { ...app, status: newStatus } : app));
+  const saved = saveStoredApplications(updatedApps);
   return {
-    applications: updatedApps,
-    success: saveStoredApplications(updatedApps),
+    applications: saved ? updatedApps : apps,
+    success: saved,
+    ...(saved ? {} : { message: 'Could not save the status update. Please try again.' }),
   };
 };
 
@@ -352,10 +443,16 @@ export const toggleSavedJobId = (jobId) => {
   const updated = saved.includes(jobId) ? saved.filter((id) => id !== jobId) : [...saved, jobId];
   try {
     localStorage.setItem(KEYS.SAVED_JOBS, JSON.stringify(updated));
+    return { savedJobIds: updated, isSaved: updated.includes(jobId), success: true };
   } catch (error) {
     console.error('Error updating saved jobs:', error);
+    return {
+      savedJobIds: saved,
+      isSaved: saved.includes(jobId),
+      success: false,
+      message: 'Could not update saved jobs in browser storage.',
+    };
   }
-  return updated;
 };
 
 // User Profile Storage
@@ -385,7 +482,12 @@ export const saveStoredUser = (user) => {
       user = { ...user, id: getUserId(user) };
     }
     localStorage.setItem(KEYS.USER, JSON.stringify(user));
+    return { success: true, user };
   } catch (error) {
     console.error('Error saving user:', error);
+    return {
+      success: false,
+      message: 'Could not save user profile to browser storage.',
+    };
   }
 };

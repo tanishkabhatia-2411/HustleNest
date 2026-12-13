@@ -109,7 +109,7 @@ export const JobDetails = ({ jobs = [], savedJobIds = [], onToggleSave, onApplyC
             style={{
               display: 'flex',
               alignItems: 'center',
-              justify: 'space-between',
+              justifyContent: 'space-between',
               borderTop: '1px solid var(--border-color)',
               paddingTop: '1.25rem',
               marginTop: '1rem',

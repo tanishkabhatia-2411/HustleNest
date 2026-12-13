@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { Routes, Route, Navigate, Outlet, useNavigate } from 'react-router-dom';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
@@ -70,17 +70,34 @@ export function App() {
 
   // Toast Notification (kept local — transient UI state)
   const [toast, setToast] = useState(null);
+  const toastTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
 
   const showToast = useCallback((message, type = 'success') => {
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+    }
     setToast({ message, type });
-    setTimeout(() => setToast(null), 4000);
+    toastTimerRef.current = setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
+    }, 4000);
   }, []);
 
   // Toggle Save Job
   const handleToggleSave = useCallback(
     (jobId) => {
-      const isSaved = toggleSave(jobId);
-      showToast(isSaved ? 'Job saved to your bookmarks!' : 'Job removed from saved.');
+      const result = toggleSave(jobId);
+      if (!result.success) {
+        showToast(result.message || 'Could not update saved jobs.', 'error');
+        return;
+      }
+      showToast(result.isSaved ? 'Job saved to your bookmarks!' : 'Job removed from saved.');
     },
     [toggleSave, showToast]
   );
@@ -114,6 +131,7 @@ export function App() {
       } else {
         showToast(result.message, 'error');
       }
+      return result;
     },
     [applyToJob, userId, refreshJobs, showToast, navigate]
   );
@@ -121,8 +139,13 @@ export function App() {
   // Recruiter: add a new job
   const handleAddNewJob = useCallback(
     (newJobData) => {
-      addJob(newJobData, userId);
-      showToast('🚀 New job drive published to HustleNest!');
+      const result = addJob(newJobData, userId);
+      if (result.success) {
+        showToast('🚀 New job drive published to HustleNest!');
+      } else {
+        showToast(result.message || 'Could not publish job drive.', 'error');
+      }
+      return result;
     },
     [addJob, userId, showToast]
   );
@@ -143,8 +166,13 @@ export function App() {
   // User login
   const handleLoginUser = useCallback(
     (userData) => {
-      login(userData);
-      showToast(`Welcome, ${userData.name || userData.email}!`);
+      const result = login(userData);
+      if (result.success) {
+        showToast(`Welcome, ${userData.name || userData.email}!`);
+      } else {
+        showToast(result.message || 'Could not save user profile.', 'error');
+      }
+      return result;
     },
     [login, showToast]
   );
@@ -159,7 +187,7 @@ export function App() {
 
   // CV saved callback (from GenerateCV page)
   const handleSaveCV = useCallback(
-    (cvData) => {
+    () => {
       refreshCV(userId);
       showToast('📄 Resume saved to your HustleNest profile!');
     },

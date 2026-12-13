@@ -16,22 +16,29 @@ export const JobsProvider = ({ children }) => {
 
   // Toggle a job as saved/unsaved
   const toggleSave = useCallback((jobId) => {
-    const updated = toggleSavedJobId(jobId);
-    setSavedJobIds(updated);
-    return updated.includes(jobId); // return whether it is now saved
+    const result = toggleSavedJobId(jobId);
+    if (result.success) {
+      setSavedJobIds(result.savedJobIds);
+    }
+    return result;
   }, []);
 
   // Replace only the live API source while preserving demo and recruiter jobs.
   const updateJobsList = useCallback((newJobs) => {
-    saveLiveJobs(newJobs);
-    setJobs(getStoredJobs());
+    const result = saveLiveJobs(newJobs);
+    if (result.success) {
+      setJobs(getStoredJobs());
+    }
+    return result;
   }, []);
 
   // Add a recruiter-posted job
   const addJob = useCallback((newJobData, recruiterId) => {
-    const updatedJobs = addNewJob(newJobData, recruiterId);
-    setJobs(updatedJobs);
-    return updatedJobs;
+    const result = addNewJob(newJobData, recruiterId);
+    if (result.success) {
+      setJobs(result.jobs);
+    }
+    return result;
   }, []);
 
   // Refresh jobs from localStorage (e.g. after application updates applicantCount)

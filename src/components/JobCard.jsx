@@ -14,7 +14,6 @@ export const JobCard = ({
     title,
     company,
     logo,
-    location,
     country,
     type,
     workMode = 'Office',

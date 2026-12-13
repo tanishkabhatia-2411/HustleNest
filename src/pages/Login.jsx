@@ -58,7 +58,8 @@ export const Login = ({ onLoginUser }) => {
         workMode: 'Remote / Work from Home',
         college: 'National Institute of Technology',
       };
-      onLoginUser(demoUser);
+      const result = onLoginUser(demoUser);
+      if (result && result.success === false) return;
       navigate('/jobs');
     } else {
       const demoUser = {
@@ -71,7 +72,8 @@ export const Login = ({ onLoginUser }) => {
         workMode: 'Hybrid',
         company: 'CloudScale Global',
       };
-      onLoginUser(demoUser);
+      const result = onLoginUser(demoUser);
+      if (result && result.success === false) return;
       navigate('/recruiter');
     }
   };
@@ -93,7 +95,11 @@ export const Login = ({ onLoginUser }) => {
       workMode: currentUser?.workMode || 'Any',
     };
 
-    onLoginUser(loggedUser);
+    const result = onLoginUser(loggedUser);
+    if (result && result.success === false) {
+      setLoginError(result.message || 'Could not sign in. Please check browser storage.');
+      return;
+    }
     navigate(role === 'recruiter' ? '/recruiter' : '/jobs');
   };
 
@@ -138,7 +144,14 @@ export const Login = ({ onLoginUser }) => {
         college: signupData.college.trim() || 'University Graduate',
       };
 
-      onLoginUser(newUser);
+      const result = onLoginUser(newUser);
+      if (result && result.success === false) {
+        setSignupErrors((prev) => ({
+          ...prev,
+          email: result.message || 'Could not create account in browser storage.',
+        }));
+        return;
+      }
       navigate(role === 'recruiter' ? '/recruiter' : '/jobs');
     }
   };
@@ -146,15 +159,7 @@ export const Login = ({ onLoginUser }) => {
   return (
     <div className="login-page section">
       <div className="container" style={{ maxWidth: '560px' }}>
-        <div
-          style={{
-            backgroundColor: 'var(--bg-surface)',
-            border: '1px solid var(--border-color)',
-            borderRadius: 'var(--radius-lg)',
-            padding: '2.5rem',
-            boxShadow: 'var(--shadow-xl)',
-          }}
-        >
+        <div className="auth-card">
           {/* Header Branding */}
           <div style={{ textAlign: 'center', marginBottom: '2rem' }}>
             <div
@@ -205,7 +210,8 @@ export const Login = ({ onLoginUser }) => {
               display: 'flex',
               gap: '1rem',
               alignItems: 'center',
-              justify: 'center',
+              justifyContent: 'center',
+              flexWrap: 'wrap',
               marginBottom: '1.5rem',
               fontSize: '0.88rem',
             }}
@@ -288,7 +294,7 @@ export const Login = ({ onLoginUser }) => {
                 <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginBottom: '0.75rem' }}>
                   Quick Demo Access:
                 </p>
-                <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'center' }}>
+                <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'center', flexWrap: 'wrap' }}>
                   <Button
                     variant="outline"
                     size="sm"
@@ -339,7 +345,7 @@ export const Login = ({ onLoginUser }) => {
                 {signupErrors.email && <span className="form-error">{signupErrors.email}</span>}
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+              <div className="cv-grid-2">
                 <div className="form-group">
                   <label className="form-label">Password *</label>
                   <input

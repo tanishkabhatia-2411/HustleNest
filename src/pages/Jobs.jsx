@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { useLocation } from 'react-router-dom';
+import React, { useState, useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import SearchBar from '../components/SearchBar';
 import FilterPanel from '../components/FilterPanel';
 import JobCard from '../components/JobCard';
@@ -15,16 +15,14 @@ export const Jobs = ({
   onApplyClick,
   onUpdateJobsList,
 }) => {
-  const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
   // Read user from AuthContext for preference-based filter defaults
   const { user } = useAuth();
 
-  const querySearch = useMemo(() => {
-    const params = new URLSearchParams(location.search);
-    return params.get('search') || '';
-  }, [location.search]);
+  const querySearch = searchParams.get('search') || '';
 
   const [searchTerm, setSearchTerm] = useState(querySearch);
+  const [prevQuerySearch, setPrevQuerySearch] = useState(querySearch);
   const [loading, setLoading] = useState(false);
   const [apiError, setApiError] = useState(null);
   const [dataSource, setDataSource] = useState('Local Demo Dataset');
@@ -37,11 +35,32 @@ export const Jobs = ({
     category: 'All',
   });
 
-  useEffect(() => {
-    if (querySearch) {
+  // Sync external URL query changes (e.g. clearing ?search= or browser navigation) into state
+  if (querySearch !== prevQuerySearch) {
+    setPrevQuerySearch(querySearch);
+    if (querySearch !== searchTerm.trim()) {
       setSearchTerm(querySearch);
     }
-  }, [querySearch]);
+  }
+
+  const handleSearchTermChange = (nextValue) => {
+    setSearchTerm(nextValue);
+    const trimmed = nextValue.trim();
+    if (trimmed !== querySearch) {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          if (trimmed) {
+            next.set('search', trimmed);
+          } else {
+            next.delete('search');
+          }
+          return next;
+        },
+        { replace: true }
+      );
+    }
+  };
 
   // Load API Jobs via Fetch API
   const loadApiJobs = async () => {
@@ -52,7 +71,10 @@ export const Jobs = ({
       setDataSource(result.source || 'Local Demo Dataset');
 
       if (result.success && result.jobs) {
-        onUpdateJobsList(result.jobs);
+        const saveResult = onUpdateJobsList(result.jobs);
+        if (saveResult && saveResult.success === false) {
+          setApiError(saveResult.message || 'Could not save live job listings.');
+        }
       } else if (result.error) {
         setApiError(result.error);
       }
@@ -65,15 +87,18 @@ export const Jobs = ({
 
   // Filter Jobs
   const filteredJobs = useMemo(() => {
+    const searchLower = searchTerm.toLowerCase().trim();
     return jobs.filter((job) => {
-      // Search text matching
-      const searchLower = searchTerm.toLowerCase().trim();
+      // Search text matching across title, company, category, location, country, and skills
       const matchesSearch =
         !searchLower ||
-        job.title.toLowerCase().includes(searchLower) ||
-        job.company.toLowerCase().includes(searchLower) ||
-        job.category?.toLowerCase().includes(searchLower) ||
-        (job.skills && job.skills.some((s) => s.toLowerCase().includes(searchLower)));
+        (job.title || '').toLowerCase().includes(searchLower) ||
+        (job.company || '').toLowerCase().includes(searchLower) ||
+        (job.category || '').toLowerCase().includes(searchLower) ||
+        (job.location || '').toLowerCase().includes(searchLower) ||
+        (job.country || '').toLowerCase().includes(searchLower) ||
+        (Array.isArray(job.skills) &&
+          job.skills.some((s) => String(s).toLowerCase().includes(searchLower)));
 
       // Work Mode matching
       let matchesWorkMode = true;
@@ -102,7 +127,7 @@ export const Jobs = ({
   }, [jobs, searchTerm, filters]);
 
   const handleResetFilters = () => {
-    setSearchTerm('');
+    handleSearchTermChange('');
     setFilters({ workMode: 'All', type: 'All', country: 'All', category: 'All' });
   };
 
@@ -142,8 +167,9 @@ export const Jobs = ({
           <div style={{ marginTop: '1.5rem' }}>
             <SearchBar
               searchTerm={searchTerm}
-              setSearchTerm={setSearchTerm}
-              placeholder="Search by role, company, or skills (e.g. React, Java, Data)..."
+              setSearchTerm={handleSearchTermChange}
+              onSearchSubmit={handleSearchTermChange}
+              placeholder="Search by role, company, location, or skills (e.g. React, Bengaluru, India)..."
             />
           </div>
         </div>
@@ -158,8 +184,10 @@ export const Jobs = ({
               marginBottom: '1.5rem',
               fontSize: '0.88rem',
               display: 'flex',
-              justify: 'space-between',
+              justifyContent: 'space-between',
               alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: '0.75rem',
             }}
           >
             <span>
