@@ -58,7 +58,20 @@ export const Jobs = ({
 
   const [loading, setLoading] = useState(false);
   const [apiError, setApiError] = useState(null);
-  const [dataSource, setDataSource] = useState('Local Demo Dataset');
+  const [dataSource, setDataSource] = useState(() =>
+    jobs.some((job) => job?.isApiJob)
+      ? 'Local + Cached Live API Jobs'
+      : 'Local Demo & Recruiter Jobs'
+  );
+  const activeRequestControllerRef = useRef(null);
+  const requestSequenceRef = useRef(0);
+
+  // Abort any in-flight API fetch if the Jobs page unmounts
+  useEffect(() => {
+    return () => {
+      activeRequestControllerRef.current?.abort();
+    };
+  }, []);
 
   // Sync external URL query changes (Back/Forward, clearing URL params, navigation) into text inputs
   if (urlState.search !== prevUrlSearch) {
@@ -169,28 +182,42 @@ export const Jobs = ({
         ? urlState.location
         : debouncedLocation;
 
-  // Load API Jobs via Fetch API
-  const loadApiJobs = async () => {
+  // Load API Jobs via Fetch API with AbortController cancellation and stale-response protection
+  const loadApiJobs = useCallback(async () => {
+    activeRequestControllerRef.current?.abort();
+    const controller = new AbortController();
+    activeRequestControllerRef.current = controller;
+    const reqId = ++requestSequenceRef.current;
+
     setLoading(true);
     setApiError(null);
-    try {
-      const result = await fetchJobsFromApi();
-      setDataSource(result.source || 'Local Demo Dataset');
 
-      if (result.success && result.jobs) {
+    try {
+      const result = await fetchJobsFromApi({ signal: controller.signal });
+      if (result.aborted || reqId !== requestSequenceRef.current) {
+        return;
+      }
+
+      if (result.success && Array.isArray(result.jobs)) {
         const saveResult = onUpdateJobsList(result.jobs);
         if (saveResult && saveResult.success === false) {
-          setApiError(saveResult.message || 'Could not save live job listings.');
+          setApiError(saveResult.message || 'Live jobs were fetched, but could not be saved locally.');
+        } else {
+          setDataSource(`${result.source || 'Arbeitnow Public API'} (Live + Local)`);
         }
       } else if (result.error) {
         setApiError(result.error);
       }
-    } catch (error) {
-      setApiError(error instanceof Error ? error.message : String(error));
+    } catch {
+      if (reqId === requestSequenceRef.current) {
+        setApiError('Unable to refresh live job listings. Local jobs remain available.');
+      }
     } finally {
-      setLoading(false);
+      if (reqId === requestSequenceRef.current) {
+        setLoading(false);
+      }
     }
-  };
+  }, [onUpdateJobsList]);
 
   // Correct processing pipeline: search -> filters -> sort -> count -> paginate
   const {
@@ -368,9 +395,9 @@ export const Jobs = ({
             }}
           >
             <span>
-              Live listings could not be refreshed. Existing demo, recruiter, and previously loaded live jobs are still available.
+              <strong>{apiError}</strong> Existing demo, recruiter, and previously loaded jobs remain available.
             </span>
-            <Button variant="ghost" size="sm" onClick={loadApiJobs}>
+            <Button variant="ghost" size="sm" onClick={loadApiJobs} disabled={loading}>
               Retry API ↺
             </Button>
           </div>

@@ -69,11 +69,11 @@ export const JobCard = ({
         </div>
 
         <div className="job-meta-list">
-          <span className="meta-item">⏱️ {type}</span>
-          <span className="meta-item">💰 {salary}</span>
+          {type && <span className="meta-item">⏱️ {type}</span>}
+          {salary && <span className="meta-item">💰 {salary}</span>}
         </div>
 
-        {skills && skills.length > 0 && (
+        {Array.isArray(skills) && skills.length > 0 && (
           <div className="job-skills">
             {skills.slice(0, 4).map((skill, index) => (
               <span key={index} className="skill-chip">
@@ -88,7 +88,7 @@ export const JobCard = ({
       </div>
 
       <div className="job-card-footer">
-        <span className="posted-date">Posted {postedDate}</span>
+        <span className="posted-date">{postedDate ? `Posted ${postedDate}` : 'Date not provided'}</span>
         <div style={{ display: 'flex', gap: '0.5rem' }}>
           <Button to={`/jobs/${id}`} variant="outline" size="sm">
             View Details

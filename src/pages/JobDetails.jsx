@@ -8,6 +8,7 @@ import {
   getJobStatus,
   isJobAcceptingApplications,
 } from '../utils/storage';
+import { isSafeHttpUrl } from '../utils/validation';
 
 export const JobDetails = ({ jobs = [], savedJobIds = [], onToggleSave, onApplyClick }) => {
   const { id } = useParams();
@@ -38,6 +39,7 @@ export const JobDetails = ({ jobs = [], savedJobIds = [], onToggleSave, onApplyC
   const isApplied = Boolean(existingApp);
   const jobStatus = getJobStatus(job);
   const isAcceptingApplications = isJobAcceptingApplications(job);
+  const hasExternalUrl = isSafeHttpUrl(job.externalUrl);
 
   const getWorkModeClass = () => {
     const wm = (job.workMode || '').toLowerCase();
@@ -126,7 +128,7 @@ export const JobDetails = ({ jobs = [], savedJobIds = [], onToggleSave, onApplyC
             }}
           >
             <span style={{ fontSize: '0.9rem', color: 'var(--text-muted)' }}>
-              Posted date: <strong>{job.postedDate}</strong> | Application Deadline: <strong>{job.deadline || '2026-10-31'}</strong>
+              Posted date: <strong>{job.postedDate || 'Not provided'}</strong> | Application Deadline: <strong>{job.deadline || 'Not specified'}</strong>
             </span>
 
             <div style={{ display: 'flex', gap: '1rem', alignItems: 'center', flexWrap: 'wrap' }}>
@@ -180,15 +182,20 @@ export const JobDetails = ({ jobs = [], savedJobIds = [], onToggleSave, onApplyC
             </div>
 
             <div className="details-card">
-              <h3>Required Skills & Technologies</h3>
-              <div className="job-skills" style={{ gap: '0.6rem' }}>
-                {job.skills &&
-                  job.skills.map((skill, index) => (
+              <h3>Required Skills &amp; Technologies</h3>
+              {Array.isArray(job.skills) && job.skills.length > 0 ? (
+                <div className="job-skills" style={{ gap: '0.6rem' }}>
+                  {job.skills.map((skill, index) => (
                     <span key={index} className="skill-chip" style={{ fontSize: '0.88rem', padding: '0.35rem 0.85rem' }}>
                       {skill}
                     </span>
                   ))}
-              </div>
+                </div>
+              ) : (
+                <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>
+                  No specific skills listed by the employer.
+                </p>
+              )}
             </div>
           </div>
 
@@ -205,19 +212,33 @@ export const JobDetails = ({ jobs = [], savedJobIds = [], onToggleSave, onApplyC
                   <span style={{ color: 'var(--text-muted)' }}>Work Mode:</span>
                   <strong>{job.workMode || 'Office'}</strong>
                 </li>
-                <li style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <li style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
                   <span style={{ color: 'var(--text-muted)' }}>Offer Type:</span>
-                  <strong>{job.type}</strong>
+                  <strong>{job.type || 'Not specified'}</strong>
                 </li>
-                <li style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <li style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
                   <span style={{ color: 'var(--text-muted)' }}>Salary / Package:</span>
-                  <strong>{job.salary}</strong>
+                  <strong>{job.salary || 'Not disclosed'}</strong>
                 </li>
-                <li style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <li style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
                   <span style={{ color: 'var(--text-muted)' }}>Applicants:</span>
                   <strong>{job.applicantsCount || 0} candidates</strong>
                 </li>
               </ul>
+
+              {hasExternalUrl && (
+                <div style={{ marginTop: '1rem' }}>
+                  <a
+                    href={job.externalUrl.trim()}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn btn-outline btn-sm"
+                    style={{ width: '100%' }}
+                  >
+                    View External Listing ↗
+                  </a>
+                </div>
+              )}
 
               <div style={{ marginTop: '1.5rem', paddingTop: '1.25rem', borderTop: '1px solid var(--border-color)' }}>
                 {isApplied ? (
