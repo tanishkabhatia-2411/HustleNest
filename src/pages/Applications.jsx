@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import StatusBadge from '../components/StatusBadge';
 import Button from '../components/Button';
 import { useApplications, useAuth, useJobs } from '../hooks/useContextHooks';
-import { filterApplicationsForUser } from '../utils/storage';
+import { filterApplicationsForUser, getJobStatus } from '../utils/storage';
 
 /**
  * Applications page — consumes ApplicationsContext directly.
@@ -13,7 +13,7 @@ import { filterApplicationsForUser } from '../utils/storage';
 export const Applications = () => {
   const { applications: allApplications, withdrawApplication } = useApplications();
   const { userId } = useAuth();
-  const { refreshJobs } = useJobs();
+  const { jobs, refreshJobs } = useJobs();
   const applications = filterApplicationsForUser(allApplications, userId);
   const [statusFilter, setStatusFilter] = useState('All');
   const [withdrawConfirmId, setWithdrawConfirmId] = useState(null);
@@ -83,6 +83,7 @@ export const Applications = () => {
           >
             {[
               { status: 'Applied', color: 'var(--primary-color)', icon: '📋' },
+              { status: 'Under Review', color: '#2563EB', icon: '🔎' },
               { status: 'Shortlisted', color: '#7C3AED', icon: '⭐' },
               { status: 'Interview', color: '#D97706', icon: '📅' },
               { status: 'Offer', color: '#059669', icon: '🏆' },
@@ -104,7 +105,7 @@ export const Applications = () => {
         {/* Status Filter Tabs */}
         {applications.length > 0 && (
           <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '2rem' }}>
-            {['All', 'Applied', 'Shortlisted', 'Interview', 'Offer', 'Rejected'].map((status) => (
+            {['All', 'Applied', 'Under Review', 'Shortlisted', 'Interview', 'Offer', 'Rejected'].map((status) => (
               <Button
                 key={status}
                 variant={statusFilter === status ? 'primary' : 'outline'}
@@ -125,7 +126,10 @@ export const Applications = () => {
         {/* Applications List */}
         {filteredApps.length > 0 ? (
           <div className="applications-list">
-            {filteredApps.map((app) => (
+            {filteredApps.map((app) => {
+              const linkedJob = jobs.find((job) => job.id === app.jobId);
+              const linkedJobStatus = linkedJob ? getJobStatus(linkedJob) : null;
+              return (
               <div key={app.id} className="application-card">
                 <div style={{ flex: 1 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginBottom: '0.4rem', flexWrap: 'wrap' }}>
@@ -133,6 +137,20 @@ export const Applications = () => {
                       {app.jobTitle}
                     </h3>
                     <StatusBadge status={app.status} />
+                    {linkedJobStatus && linkedJobStatus !== 'Active' && (
+                      <span
+                        style={{
+                          fontSize: '0.75rem',
+                          fontWeight: 600,
+                          color: 'var(--text-muted)',
+                          backgroundColor: 'var(--bg-surface-secondary)',
+                          padding: '0.2rem 0.55rem',
+                          borderRadius: 'var(--radius-full)',
+                        }}
+                      >
+                        Job {linkedJobStatus}
+                      </span>
+                    )}
                   </div>
 
                   <p style={{ fontSize: '0.95rem', fontWeight: 600, color: 'var(--text-muted)' }}>
@@ -177,7 +195,8 @@ export const Applications = () => {
                   )}
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         ) : (
           <div className="empty-state">

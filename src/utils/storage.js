@@ -73,7 +73,50 @@ export const filterApplicationsForRecruiter = (applications, jobs, recruiterId) 
   return applications.filter((application) => ownedJobIds.has(application?.jobId));
 };
 
-// Theme Storage
+export const JOB_STATUSES = ['Active', 'Draft', 'Closed', 'Archived'];
+
+export const APPLICATION_STATUSES = [
+  'Applied',
+  'Under Review',
+  'Shortlisted',
+  'Interview',
+  'Offer',
+  'Rejected',
+];
+
+export const ALLOWED_STATUS_TRANSITIONS = {
+  Applied: ['Under Review', 'Shortlisted', 'Interview', 'Offer', 'Rejected'],
+  'Under Review': ['Shortlisted', 'Interview', 'Offer', 'Rejected'],
+  Shortlisted: ['Under Review', 'Interview', 'Offer', 'Rejected'],
+  Interview: ['Shortlisted', 'Offer', 'Rejected'],
+  Offer: [],
+  Rejected: [],
+};
+
+export const getJobStatus = (job) => {
+  const raw = typeof job?.status === 'string' ? job.status.trim() : '';
+  return JOB_STATUSES.includes(raw) ? raw : 'Active';
+};
+
+export const isJobAcceptingApplications = (job) => getJobStatus(job) === 'Active';
+
+export const isValidStatusTransition = (fromStatus, toStatus) => {
+  if (!APPLICATION_STATUSES.includes(toStatus)) return false;
+  if (fromStatus === toStatus) return true;
+  const allowed = ALLOWED_STATUS_TRANSITIONS[fromStatus];
+  if (!allowed) return APPLICATION_STATUSES.includes(toStatus);
+  return allowed.includes(toStatus);
+};
+
+const normalizeWorkModeLabel = (workMode, location) => {
+  if (workMode === 'Remote') {
+    return location ? `Remote — ${location}` : 'Remote — Worldwide';
+  }
+  if (workMode === 'Hybrid') {
+    return location ? `Hybrid — ${location}` : 'Hybrid';
+  }
+  return location ? `On-site — ${location}` : 'On-site';
+};
 export const getStoredTheme = () => {
   try {
     const saved = localStorage.getItem(KEYS.THEME);
@@ -185,6 +228,7 @@ export const getStoredJobs = () => {
     ...liveJobs,
   ]).map((job) => ({
     ...job,
+    status: getJobStatus(job),
     applicantsCount: Math.max(0, Number(job.applicantsCount) || 0),
   }));
 };
@@ -265,19 +309,27 @@ export const saveLiveJobs = (jobs) => {
 
 // Add new job listing
 export const addNewJob = (newJobData, recruiterId) => {
+  if (!recruiterId || recruiterId === 'guest') {
+    return {
+      success: false,
+      jobs: getStoredJobs(),
+      message: 'A signed-in recruiter account is required to publish a job.',
+    };
+  }
   const currentJobs = getStoredJobs();
+  const workMode = newJobData.workMode || 'Office';
+  const location = typeof newJobData.location === 'string' ? newJobData.location.trim() : '';
+  const status = JOB_STATUSES.includes(newJobData.status) ? newJobData.status : 'Active';
   const newJob = {
     id: createRecordId('job'),
     postedDate: new Date().toISOString().split('T')[0],
     applicantsCount: 0,
-    logo: newJobData.workMode === 'Remote' ? '🌐' : '💼',
-    workModeLabel:
-      newJobData.workMode === 'Remote'
-        ? 'Remote — Worldwide'
-        : newJobData.workMode === 'Hybrid'
-        ? `Hybrid — ${newJobData.location}`
-        : `On-site — ${newJobData.location}`,
+    logo: workMode === 'Remote' ? '🌐' : workMode === 'Hybrid' ? '🏢' : '💼',
+    workModeLabel: normalizeWorkModeLabel(workMode, location),
     ...newJobData,
+    location,
+    workMode,
+    status,
     recruiterId,
   };
   const updatedJobs = [newJob, ...currentJobs];
@@ -289,6 +341,150 @@ export const addNewJob = (newJobData, recruiterId) => {
     };
   }
   return { success: true, job: newJob, jobs: updatedJobs };
+};
+
+// Update an existing recruiter-owned job while preserving ID, ownership, postedDate, and applicant count
+export const updateRecruiterJob = (jobId, updatedFields, recruiterId) => {
+  const currentJobs = getStoredJobs();
+  if (!jobId || !recruiterId || recruiterId === 'guest') {
+    return {
+      success: false,
+      jobs: currentJobs,
+      message: 'Unable to verify recruiter ownership for this job update.',
+    };
+  }
+
+  const existing = currentJobs.find((job) => job.id === jobId);
+  if (!existing) {
+    return {
+      success: false,
+      jobs: currentJobs,
+      message: 'Job listing not found.',
+    };
+  }
+
+  if (existing.recruiterId !== recruiterId) {
+    return {
+      success: false,
+      jobs: currentJobs,
+      message: 'You do not have permission to edit another recruiter’s job listing.',
+    };
+  }
+
+  const nextWorkMode = updatedFields.workMode || existing.workMode || 'Office';
+  const nextLocation =
+    typeof updatedFields.location === 'string'
+      ? updatedFields.location.trim()
+      : existing.location || '';
+  const nextStatus = JOB_STATUSES.includes(updatedFields.status)
+    ? updatedFields.status
+    : getJobStatus(existing);
+
+  const updatedJob = {
+    ...existing,
+    ...updatedFields,
+    id: existing.id,
+    recruiterId: existing.recruiterId,
+    postedDate: existing.postedDate,
+    applicantsCount: Math.max(0, Number(existing.applicantsCount) || 0),
+    workMode: nextWorkMode,
+    location: nextLocation,
+    status: nextStatus,
+    logo: nextWorkMode === 'Remote' ? '🌐' : nextWorkMode === 'Hybrid' ? '🏢' : '💼',
+    workModeLabel: normalizeWorkModeLabel(nextWorkMode, nextLocation),
+    updatedAt: new Date().toISOString(),
+  };
+
+  const updatedJobs = currentJobs.map((job) => (job.id === jobId ? updatedJob : job));
+  if (!saveStoredJobs(updatedJobs)) {
+    return {
+      success: false,
+      jobs: currentJobs,
+      message: 'Could not save the updated job listing to browser storage.',
+    };
+  }
+
+  return { success: true, job: updatedJob, jobs: updatedJobs };
+};
+
+// Update publication status for a recruiter-owned job
+export const updateRecruiterJobStatus = (jobId, nextStatus, recruiterId) => {
+  if (!JOB_STATUSES.includes(nextStatus)) {
+    return {
+      success: false,
+      jobs: getStoredJobs(),
+      message: `Unsupported job status "${nextStatus}".`,
+    };
+  }
+  return updateRecruiterJob(jobId, { status: nextStatus }, recruiterId);
+};
+
+// Delete a recruiter-owned job, or archive it when applications exist to preserve history
+export const deleteOrArchiveRecruiterJob = (jobId, recruiterId, { forceArchive = false } = {}) => {
+  const currentJobs = getStoredJobs();
+  if (!jobId || !recruiterId || recruiterId === 'guest') {
+    return {
+      success: false,
+      jobs: currentJobs,
+      message: 'Unable to verify recruiter ownership for this action.',
+    };
+  }
+
+  const existing = currentJobs.find((job) => job.id === jobId);
+  if (!existing) {
+    return {
+      success: false,
+      jobs: currentJobs,
+      message: 'Job listing not found.',
+    };
+  }
+
+  if (existing.recruiterId !== recruiterId) {
+    return {
+      success: false,
+      jobs: currentJobs,
+      message: 'You do not have permission to modify another recruiter’s job listing.',
+    };
+  }
+
+  const applications = getStoredApplications();
+  const linkedAppsCount = applications.filter((app) => app.jobId === jobId).length;
+
+  if (forceArchive || linkedAppsCount > 0) {
+    const archiveResult = updateRecruiterJob(jobId, { status: 'Archived' }, recruiterId);
+    if (!archiveResult.success) {
+      return archiveResult;
+    }
+    return {
+      success: true,
+      action: 'archived',
+      linkedAppsCount,
+      job: archiveResult.job,
+      jobs: archiveResult.jobs,
+      message:
+        linkedAppsCount > 0 && !forceArchive
+          ? `"${existing.title}" has ${linkedAppsCount} application(s), so it was archived instead of deleted to preserve candidate history.`
+          : `"${existing.title}" has been archived.`,
+    };
+  }
+
+  const updatedJobs = currentJobs.filter((job) => job.id !== jobId);
+  if (!saveStoredJobs(updatedJobs)) {
+    return {
+      success: false,
+      jobs: currentJobs,
+      message: 'Could not delete the job listing from browser storage.',
+    };
+  }
+
+  return {
+    success: true,
+    action: 'deleted',
+    linkedAppsCount: 0,
+    job: existing,
+    jobs: updatedJobs,
+    message: `"${existing.title}" has been deleted.`,
+  };
 };
 
 // Stored Applications
@@ -322,6 +518,18 @@ export const addApplication = (appData) => {
   if (!userId || userId === 'guest') {
     return { success: false, message: 'Please sign in before submitting an application.' };
   }
+  const jobs = getStoredJobs();
+  const targetJob = jobs.find((job) => job.id === appData.jobId);
+  if (!targetJob) {
+    return { success: false, message: 'This job listing is no longer available.' };
+  }
+  const targetStatus = getJobStatus(targetJob);
+  if (targetStatus !== 'Active') {
+    return {
+      success: false,
+      message: `This position is currently ${targetStatus.toLowerCase()} and is not accepting new applications.`,
+    };
+  }
   const exists = currentApps.some(
     (app) => app.jobId === appData.jobId && normalizeApplicationUserId(app) === userId
   );
@@ -329,6 +537,7 @@ export const addApplication = (appData) => {
     return { success: false, message: 'You have already applied for this position!' };
   }
 
+  const nowIso = new Date().toISOString();
   const newApp = {
     id: createRecordId('app'),
     status: 'Applied',
@@ -337,12 +546,14 @@ export const addApplication = (appData) => {
       day: 'numeric',
       year: 'numeric',
     }),
+    createdAt: nowIso,
+    updatedAt: nowIso,
+    statusHistory: [{ status: 'Applied', timestamp: nowIso }],
     ...appData,
     userId,
   };
 
   const updatedApps = [newApp, ...currentApps];
-  const jobs = getStoredJobs();
   const updatedJobs = jobs.map((job) =>
     job.id === appData.jobId
       ? { ...job, applicantsCount: Math.max(0, Number(job.applicantsCount) || 0) + 1 }
@@ -406,18 +617,64 @@ export const withdrawStoredApplication = (appId, userId) => {
   return { applications: updatedApps, jobId: application.jobId, success: true };
 };
 
-// Update application status
-export const updateApplicationStatus = (appId, newStatus) => {
+// Update application status (with recruiter ownership and transition validation)
+export const updateApplicationStatus = (appId, newStatus, recruiterId = null) => {
   const apps = getStoredApplications();
-  const exists = apps.some((app) => app.id === appId);
-  if (!exists || typeof newStatus !== 'string' || !newStatus.trim()) {
+  const targetApp = apps.find((app) => app.id === appId);
+  if (!targetApp) {
     return {
       applications: apps,
       success: false,
-      message: 'Could not find the application or status is invalid.',
+      message: 'Application record not found.',
     };
   }
-  const updatedApps = apps.map((app) => (app.id === appId ? { ...app, status: newStatus } : app));
+
+  if (typeof newStatus !== 'string' || !APPLICATION_STATUSES.includes(newStatus)) {
+    return {
+      applications: apps,
+      success: false,
+      message: `Unsupported application status "${newStatus}".`,
+    };
+  }
+
+  if (recruiterId !== null) {
+    const jobs = getStoredJobs();
+    const associatedJob = jobs.find((job) => job.id === targetApp.jobId);
+    if (!associatedJob || associatedJob.recruiterId !== recruiterId) {
+      return {
+        applications: apps,
+        success: false,
+        message: 'You do not have permission to update applications for this job.',
+      };
+    }
+  }
+
+  if (!isValidStatusTransition(targetApp.status, newStatus)) {
+    return {
+      applications: apps,
+      success: false,
+      message: `Cannot change status from "${targetApp.status}" to "${newStatus}".`,
+    };
+  }
+
+  if (targetApp.status === newStatus) {
+    return { applications: apps, success: true };
+  }
+
+  const nowIso = new Date().toISOString();
+  const updatedApps = apps.map((app) => {
+    if (app.id !== appId) return app;
+    const prevHistory = Array.isArray(app.statusHistory)
+      ? app.statusHistory
+      : [{ status: app.status, timestamp: app.createdAt || nowIso }];
+    return {
+      ...app,
+      status: newStatus,
+      updatedAt: nowIso,
+      statusHistory: [...prevHistory, { status: newStatus, timestamp: nowIso }],
+    };
+  });
+
   const saved = saveStoredApplications(updatedApps);
   return {
     applications: saved ? updatedApps : apps,

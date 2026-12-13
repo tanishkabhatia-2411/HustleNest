@@ -24,6 +24,8 @@ import {
   filterApplicationsForRecruiter,
   filterApplicationsForUser,
   filterJobsForRecruiter,
+  getJobStatus,
+  isJobAcceptingApplications,
 } from './utils/storage';
 
 import './App.css';
@@ -54,8 +56,19 @@ export function App() {
   // Read shared state from Context — no more local state needed for these
   const { user, isLogged, isRecruiter, login, logout, savedCV, refreshCV, userId } = useAuth();
   const { theme, toggleTheme } = useTheme();
-  const { jobs, savedJobIds, toggleSave, updateJobsList, addJob, refreshJobs } = useJobs();
+  const {
+    jobs,
+    savedJobIds,
+    toggleSave,
+    updateJobsList,
+    addJob,
+    editJob,
+    changeJobStatus,
+    removeOrArchiveJob,
+    refreshJobs,
+  } = useJobs();
   const { applications, applyToJob, changeStatus } = useApplications();
+  const activeJobs = jobs.filter(isJobAcceptingApplications);
   const userApplications = filterApplicationsForUser(applications, userId);
   const recruiterJobs = filterJobsForRecruiter(jobs, isRecruiter ? userId : null);
   const recruiterApplications = filterApplicationsForRecruiter(
@@ -109,6 +122,11 @@ export function App() {
         navigate('/login');
         return;
       }
+      if (!isJobAcceptingApplications(job)) {
+        const statusLabel = getJobStatus(job).toLowerCase();
+        showToast(`This position is currently ${statusLabel} and is not accepting applications.`, 'error');
+        return;
+      }
       const alreadyApplied = userApplications.some((app) => app.jobId === job.id);
       if (alreadyApplied) {
         showToast('You have already applied for this position!', 'info');
@@ -150,17 +168,65 @@ export function App() {
     [addJob, userId, showToast]
   );
 
+  // Recruiter: edit an owned job
+  const handleEditJob = useCallback(
+    (jobId, updatedFields) => {
+      const result = editJob(jobId, updatedFields, userId);
+      if (result.success) {
+        showToast('✅ Job listing updated successfully!');
+      } else {
+        showToast(result.message || 'Could not update job listing.', 'error');
+      }
+      return result;
+    },
+    [editJob, userId, showToast]
+  );
+
+  // Recruiter: update job status
+  const handleChangeJobStatus = useCallback(
+    (jobId, nextStatus) => {
+      const result = changeJobStatus(jobId, nextStatus, userId);
+      if (result.success) {
+        showToast(`Job status updated to "${nextStatus}".`);
+      } else {
+        showToast(result.message || 'Could not update job status.', 'error');
+      }
+      return result;
+    },
+    [changeJobStatus, userId, showToast]
+  );
+
+  // Recruiter: delete or archive an owned job
+  const handleDeleteOrArchiveJob = useCallback(
+    (jobId, options) => {
+      const result = removeOrArchiveJob(jobId, userId, options);
+      if (result.success) {
+        showToast(result.message || 'Job updated.');
+      } else {
+        showToast(result.message || 'Could not delete or archive job.', 'error');
+      }
+      return result;
+    },
+    [removeOrArchiveJob, userId, showToast]
+  );
+
   // Recruiter: update applicant status
   const handleUpdateAppStatus = useCallback(
     (appId, newStatus) => {
-      if (!recruiterApplications.some((application) => application.id === appId)) return;
-      if (changeStatus(appId, newStatus)) {
+      if (!recruiterApplications.some((application) => application.id === appId)) {
+        const denied = { success: false, message: 'You do not have permission to update this application.' };
+        showToast(denied.message, 'error');
+        return denied;
+      }
+      const result = changeStatus(appId, newStatus, userId);
+      if (result.success) {
         showToast(`Application status updated to "${newStatus}"!`);
       } else {
-        showToast('Could not save the status update. Please try again.', 'error');
+        showToast(result.message || 'Could not save the status update. Please try again.', 'error');
       }
+      return result;
     },
-    [changeStatus, recruiterApplications, showToast]
+    [changeStatus, recruiterApplications, userId, showToast]
   );
 
   // User login
@@ -244,7 +310,7 @@ export function App() {
             path="/"
             element={
               <Home
-                jobs={jobs}
+                jobs={activeJobs}
                 applications={userApplications}
                 savedJobIds={savedJobIds}
                 appliedJobIds={appliedJobIds}
@@ -305,7 +371,11 @@ export function App() {
                   <RecruiterDashboard
                     jobs={recruiterJobs}
                     applications={recruiterApplications}
+                    recruiterId={userId}
                     onAddNewJob={handleAddNewJob}
+                    onEditJob={handleEditJob}
+                    onChangeJobStatus={handleChangeJobStatus}
+                    onDeleteOrArchiveJob={handleDeleteOrArchiveJob}
                     onUpdateAppStatus={handleUpdateAppStatus}
                   />
                 }

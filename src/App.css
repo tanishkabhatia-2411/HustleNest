@@ -1067,6 +1067,51 @@
   background-color: var(--primary-color);
 }
 
+.status-badge.under-review {
+  background-color: var(--primary-light);
+  color: var(--primary-color);
+}
+
+.status-badge.under-review .dot {
+  background-color: var(--primary-color);
+}
+
+.status-badge.active {
+  background-color: var(--status-success-bg);
+  color: var(--status-success-text);
+}
+
+.status-badge.active .dot {
+  background-color: var(--status-success-text);
+}
+
+.status-badge.draft {
+  background-color: var(--bg-surface-secondary);
+  color: var(--text-muted);
+}
+
+.status-badge.draft .dot {
+  background-color: var(--text-muted);
+}
+
+.status-badge.closed {
+  background-color: var(--status-warning-bg);
+  color: var(--status-warning-text);
+}
+
+.status-badge.closed .dot {
+  background-color: var(--status-warning-text);
+}
+
+.status-badge.archived {
+  background-color: var(--bg-surface-secondary);
+  color: var(--text-light);
+}
+
+.status-badge.archived .dot {
+  background-color: var(--text-light);
+}
+
 .status-badge.shortlisted {
   background-color: var(--accent-light);
   color: var(--accent-color);
@@ -1528,6 +1573,14 @@
   padding: 2rem;
   margin-bottom: 3rem;
   box-shadow: var(--shadow-md);
+}
+
+.recruiter-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  align-items: center;
+  min-width: 190px;
 }
 
 .auth-card {

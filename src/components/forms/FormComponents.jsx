@@ -12,9 +12,9 @@ import React from 'react';
 
 // ─── FormError ────────────────────────────────────────────────────────────────
 // Shows a validation error message below a field
-export const FormError = ({ message }) => {
+export const FormError = ({ id, message }) => {
   if (!message) return null;
-  return <span className="form-error" role="alert">{message}</span>;
+  return <span id={id} className="form-error" role="alert">{message}</span>;
 };
 
 // ─── FormSection ─────────────────────────────────────────────────────────────
@@ -78,11 +78,11 @@ export const TextInput = ({
       onChange={onChange}
       placeholder={placeholder}
       disabled={disabled}
-      aria-describedby={error ? `${name}-error` : undefined}
+      aria-describedby={error ? `${id || name}-error` : undefined}
       aria-invalid={!!error}
       required={required}
     />
-    <FormError message={error} />
+    <FormError id={`${id || name}-error`} message={error} />
   </div>
 );
 
@@ -130,6 +130,7 @@ export const SelectInput = ({
       value={value}
       onChange={onChange}
       disabled={disabled}
+      aria-describedby={error ? `${id || name}-error` : undefined}
       aria-invalid={!!error}
       required={required}
     >
@@ -142,7 +143,7 @@ export const SelectInput = ({
         )
       )}
     </select>
-    <FormError message={error} />
+    <FormError id={`${id || name}-error`} message={error} />
   </div>
 );
 
@@ -177,10 +178,11 @@ export const TextArea = ({
       placeholder={placeholder}
       rows={rows}
       disabled={disabled}
+      aria-describedby={error ? `${id || name}-error` : undefined}
       aria-invalid={!!error}
       required={required}
     />
-    <FormError message={error} />
+    <FormError id={`${id || name}-error`} message={error} />
   </div>
 );
 

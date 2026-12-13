@@ -1,3 +1,5 @@
+import { isJobAcceptingApplications } from './storage.js';
+
 export const JOBS_PER_PAGE = 8;
 
 export const VALID_WORK_MODES = ['All', 'Remote', 'Office', 'Hybrid'];
@@ -115,7 +117,7 @@ export const matchesJobSearch = (job, searchTerm) => {
   );
 };
 
-export const filterJobs = (jobs = [], { search = '', ...filters } = {}) => {
+export const filterJobs = (jobs = [], { search = '', includeInactive = false, ...filters } = {}) => {
   if (!Array.isArray(jobs)) return [];
 
   const mergedFilters = { ...DEFAULT_JOB_FILTERS, ...filters };
@@ -123,6 +125,8 @@ export const filterJobs = (jobs = [], { search = '', ...filters } = {}) => {
 
   return jobs.filter((job) => {
     if (!job || typeof job !== 'object') return false;
+
+    if (!includeInactive && !isJobAcceptingApplications(job)) return false;
 
     if (!matchesJobSearch(job, search)) return false;
 
@@ -229,9 +233,16 @@ export const paginateJobs = (jobs = [], requestedPage = 1, pageSize = JOBS_PER_P
 
 export const processJobs = (
   jobs = [],
-  { search = '', filters = DEFAULT_JOB_FILTERS, sortBy = 'newest', page = 1, pageSize = JOBS_PER_PAGE } = {}
+  {
+    search = '',
+    filters = DEFAULT_JOB_FILTERS,
+    sortBy = 'newest',
+    page = 1,
+    pageSize = JOBS_PER_PAGE,
+    includeInactive = false,
+  } = {}
 ) => {
-  const filtered = filterJobs(jobs, { ...filters, search });
+  const filtered = filterJobs(jobs, { ...filters, search, includeInactive });
   const sorted = sortJobs(filtered, sortBy);
   const pagination = paginateJobs(sorted, page, pageSize);
 

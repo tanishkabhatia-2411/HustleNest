@@ -30,7 +30,7 @@ export const useTheme = () => {
 
 /**
  * useJobs - Access the JobsContext
- * Returns: { jobs, savedJobIds, toggleSave, updateJobsList, addJob, refreshJobs }
+ * Returns: { jobs, savedJobIds, toggleSave, updateJobsList, addJob, editJob, changeJobStatus, removeOrArchiveJob, refreshJobs }
  */
 export const useJobs = () => {
   const context = useContext(JobsContext);

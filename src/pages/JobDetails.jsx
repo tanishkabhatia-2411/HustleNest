@@ -3,7 +3,11 @@ import { useParams, Link, useNavigate } from 'react-router-dom';
 import Button from '../components/Button';
 import StatusBadge from '../components/StatusBadge';
 import { useApplications, useAuth } from '../hooks/useContextHooks';
-import { filterApplicationsForUser } from '../utils/storage';
+import {
+  filterApplicationsForUser,
+  getJobStatus,
+  isJobAcceptingApplications,
+} from '../utils/storage';
 
 export const JobDetails = ({ jobs = [], savedJobIds = [], onToggleSave, onApplyClick }) => {
   const { id } = useParams();
@@ -34,6 +38,8 @@ export const JobDetails = ({ jobs = [], savedJobIds = [], onToggleSave, onApplyC
   const isSaved = savedJobIds.includes(job.id);
   const existingApp = applications.find((app) => app.jobId === job.id);
   const isApplied = Boolean(existingApp);
+  const jobStatus = getJobStatus(job);
+  const isAcceptingApplications = isJobAcceptingApplications(job);
 
   const getWorkModeClass = () => {
     const wm = (job.workMode || '').toLowerCase();
@@ -91,6 +97,7 @@ export const JobDetails = ({ jobs = [], savedJobIds = [], onToggleSave, onApplyC
                   <span className="meta-item" style={{ fontSize: '0.82rem' }}>
                     💰 {job.salary}
                   </span>
+                  {jobStatus !== 'Active' && <StatusBadge status={jobStatus} />}
                 </div>
               </div>
             </div>
@@ -121,14 +128,14 @@ export const JobDetails = ({ jobs = [], savedJobIds = [], onToggleSave, onApplyC
               Posted date: <strong>{job.postedDate}</strong> | Application Deadline: <strong>{job.deadline || '2026-10-31'}</strong>
             </span>
 
-            <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
+            <div style={{ display: 'flex', gap: '1rem', alignItems: 'center', flexWrap: 'wrap' }}>
               {isApplied ? (
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
                   <span style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-muted)' }}>Application Status:</span>
                   <StatusBadge status={existingApp.status} />
                 </div>
-              ) : (
-                <div style={{ display: 'flex', gap: '0.75rem' }}>
+              ) : isAcceptingApplications ? (
+                <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
                   <Link to="/generate-cv">
                     <Button variant="outline" size="lg">
                       📄 Generate CV
@@ -138,6 +145,19 @@ export const JobDetails = ({ jobs = [], savedJobIds = [], onToggleSave, onApplyC
                     Apply Now 🚀
                   </Button>
                 </div>
+              ) : (
+                <span
+                  style={{
+                    fontSize: '0.88rem',
+                    fontWeight: 600,
+                    color: 'var(--status-warning-text)',
+                    backgroundColor: 'var(--status-warning-bg)',
+                    padding: '0.5rem 0.9rem',
+                    borderRadius: 'var(--radius-md)',
+                  }}
+                >
+                  This position is {jobStatus.toLowerCase()} and not accepting new applications.
+                </span>
               )}
             </div>
           </div>
@@ -201,13 +221,17 @@ export const JobDetails = ({ jobs = [], savedJobIds = [], onToggleSave, onApplyC
               </ul>
 
               <div style={{ marginTop: '1.5rem', paddingTop: '1.25rem', borderTop: '1px solid var(--border-color)' }}>
-                {!isApplied ? (
+                {isApplied ? (
+                  <Button variant="outline" size="md" style={{ width: '100%' }} disabled>
+                    Applied ({existingApp.status})
+                  </Button>
+                ) : isAcceptingApplications ? (
                   <Button variant="primary" size="md" style={{ width: '100%' }} onClick={() => onApplyClick(job)}>
                     Apply for this Role
                   </Button>
                 ) : (
                   <Button variant="outline" size="md" style={{ width: '100%' }} disabled>
-                    Applied ({existingApp.status})
+                    Applications Closed ({jobStatus})
                   </Button>
                 )}
               </div>

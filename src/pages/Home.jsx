@@ -56,7 +56,11 @@ const CandidateDashboard = ({ savedCount, user, savedCV, applications }) => {
   const offerCount = applications.filter((a) => a.status === 'Offer').length;
 
   const inProgressCount = applications.filter(
-    (a) => a.status === 'Applied' || a.status === 'Shortlisted' || a.status === 'Interview'
+    (a) =>
+      a.status === 'Applied' ||
+      a.status === 'Under Review' ||
+      a.status === 'Shortlisted' ||
+      a.status === 'Interview'
   ).length;
 
   const firstName = user?.name ? user.name.split(' ')[0] : 'Candidate';

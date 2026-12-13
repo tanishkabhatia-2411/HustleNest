@@ -31,10 +31,10 @@ export const ApplicationsProvider = ({ children }) => {
   }, []);
 
   // Update status (recruiter action)
-  const changeStatus = useCallback((appId, newStatus) => {
-    const result = updateApplicationStatus(appId, newStatus);
+  const changeStatus = useCallback((appId, newStatus, recruiterId = null) => {
+    const result = updateApplicationStatus(appId, newStatus, recruiterId);
     if (result.success) setApplications(result.applications);
-    return result.success;
+    return result;
   }, []);
 
   // Refresh from localStorage
