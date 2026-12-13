@@ -1,6 +1,13 @@
 import { isJobAcceptingApplications } from './storage.js';
 
-export const JOBS_PER_PAGE = 8;
+export const JOBS_PER_PAGE = 12;
+
+export const VALID_JOB_SOURCES = [
+  { value: 'all', label: 'All Sources (Local + External)' },
+  { value: 'himalayas', label: 'Himalayas (Remote Jobs & Internships)' },
+  { value: 'jooble', label: 'Jooble (Regional & Local Markets)' },
+  { value: 'local', label: 'Local & Recruiter Listings Only' },
+];
 
 export const VALID_WORK_MODES = ['All', 'Remote', 'Office', 'Hybrid'];
 export const VALID_JOB_TYPES = ['All', 'Full-time', 'Internship', 'Part-time', 'Contract'];
@@ -56,7 +63,12 @@ export const getAvailableCategories = (jobs = []) => {
   return [...BASE_CATEGORIES, ...extra];
 };
 
-export const parseJobsQueryParams = (searchParams, { countries = [], categories = BASE_CATEGORIES } = {}) => {
+const VALID_SOURCE_VALUES = new Set(VALID_JOB_SOURCES.map((item) => item.value));
+
+export const parseJobsQueryParams = (
+  searchParams,
+  { countries = [], categories = BASE_CATEGORIES, includeProviderParams = false } = {}
+) => {
   const rawSearch = searchParams.get('search') || '';
   const rawLocation = searchParams.get('location') || '';
   const rawWorkMode = searchParams.get('workMode');
@@ -81,7 +93,7 @@ export const parseJobsQueryParams = (searchParams, { countries = [], categories 
   const parsedPage = Number.parseInt(rawPage || '1', 10);
   const page = Number.isFinite(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
 
-  return {
+  const baseResult = {
     search: rawSearch,
     location: rawLocation,
     workMode,
@@ -90,6 +102,21 @@ export const parseJobsQueryParams = (searchParams, { countries = [], categories 
     category,
     sortBy,
     page,
+  };
+
+  if (!includeProviderParams) {
+    return baseResult;
+  }
+
+  const rawProvider = String(searchParams.get('provider') || '').trim().toLowerCase();
+  const provider = VALID_SOURCE_VALUES.has(rawProvider) ? rawProvider : 'all';
+  const rawEntryLevel = String(searchParams.get('entryLevel') || '').trim().toLowerCase();
+  const entryLevelOnly = rawEntryLevel === 'true' || rawEntryLevel === '1';
+
+  return {
+    ...baseResult,
+    provider,
+    entryLevelOnly,
   };
 };
 
@@ -150,9 +177,18 @@ export const filterJobs = (jobs = [], { search = '', includeInactive = false, ..
     }
 
     if (mergedFilters.country !== 'All') {
-      const jobCountry = String(job.country || job.location || '').toLowerCase();
       const targetCountry = mergedFilters.country.toLowerCase();
+      const isWorldwideHimalayas =
+        job.provider === 'himalayas' &&
+        (String(job.country || '').toLowerCase() === 'worldwide' ||
+          (Array.isArray(job.locationRestrictions) && job.locationRestrictions.length === 0));
+      const restrictionsMatch =
+        Array.isArray(job.locationRestrictions) &&
+        job.locationRestrictions.some((c) => String(c || '').toLowerCase().includes(targetCountry));
+      const jobCountry = String(job.country || job.location || '').toLowerCase();
       const matchesCountry =
+        isWorldwideHimalayas ||
+        restrictionsMatch ||
         jobCountry.includes(targetCountry) ||
         (targetCountry === 'worldwide' && jobCountry.includes('remote'));
       if (!matchesCountry) return false;
@@ -161,6 +197,30 @@ export const filterJobs = (jobs = [], { search = '', includeInactive = false, ..
     if (mergedFilters.category !== 'All') {
       const jobCategory = String(job.category || '').toLowerCase().trim();
       if (jobCategory !== mergedFilters.category.toLowerCase()) return false;
+    }
+
+    if (mergedFilters.provider && mergedFilters.provider !== 'all') {
+      const isExternal = Boolean(job.isApiJob || String(job.id || '').startsWith('api-'));
+      if (mergedFilters.provider === 'local' && isExternal) return false;
+      if (mergedFilters.provider === 'jooble' && job.provider !== 'jooble') return false;
+      if (mergedFilters.provider === 'himalayas' && job.provider !== 'himalayas') return false;
+    }
+
+    if (mergedFilters.entryLevelOnly) {
+      const lowerTitle = String(job.title || '').toLowerCase();
+      const hasEntrySeniority =
+        Array.isArray(job.seniority) &&
+        job.seniority.some((s) => String(s || '').toLowerCase().includes('entry'));
+      const isEntryLike =
+        hasEntrySeniority ||
+        String(job.type || '').toLowerCase() === 'internship' ||
+        lowerTitle.includes('intern') ||
+        lowerTitle.includes('junior') ||
+        lowerTitle.includes('entry') ||
+        lowerTitle.includes('fresher') ||
+        lowerTitle.includes('graduate') ||
+        lowerTitle.includes('trainee');
+      if (!isEntryLike) return false;
     }
 
     return true;

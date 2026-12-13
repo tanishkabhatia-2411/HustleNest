@@ -29,6 +29,19 @@ export const JobCard = ({
   };
 
   const formattedWorkModeLabel = workModeLabel || (workMode === 'Remote' ? 'Remote — Worldwide' : workMode === 'Hybrid' ? 'Hybrid' : 'On-site');
+  const isExternalJob = Boolean(job?.isApiJob || String(id || '').startsWith('api-'));
+  const isRecruiterJob = !isExternalJob && Boolean(job?.recruiterId);
+  const providerKey = String(job?.provider || '').toLowerCase();
+  const sourceBadgeLabel = isExternalJob
+    ? providerKey === 'jooble'
+      ? `💼 External • Jooble (${country || 'Regional'})`
+      : providerKey === 'himalayas'
+        ? '🌐 Remote • Himalayas'
+        : `🌐 External • ${job?.providerLabel || 'API'}`
+    : isRecruiterJob
+      ? '🏢 Recruiter Listing'
+      : '✨ Curated Local';
+  const sourceBadgeClass = isExternalJob ? 'external' : isRecruiterJob ? 'recruiter' : 'local';
 
   return (
     <div className="job-card">
@@ -66,6 +79,9 @@ export const JobCard = ({
               📍 {country}
             </span>
           )}
+          <span className={`job-source-badge ${sourceBadgeClass}`}>
+            {sourceBadgeLabel}
+          </span>
         </div>
 
         <div className="job-meta-list">

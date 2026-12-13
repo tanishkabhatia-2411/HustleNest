@@ -233,6 +233,7 @@
   from {
     transform: translateX(100%);
   }
+
   to {
     transform: translateX(0);
   }
@@ -759,8 +760,9 @@
    ============================================================ */
 .jobs-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 1.5rem;
+  align-items: stretch;
 }
 
 .job-card {
@@ -771,6 +773,7 @@
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+  height: 100%;
   box-shadow: var(--shadow-sm);
   transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
   position: relative;
@@ -863,6 +866,137 @@
   background-color: var(--status-warning-bg);
   color: var(--status-warning-text);
   border: 1px solid var(--status-warning-text);
+}
+
+.job-source-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.2rem 0.55rem;
+  border-radius: var(--radius-full);
+  font-size: 0.72rem;
+  font-weight: 700;
+  border: 1px solid var(--border-color);
+}
+
+.job-source-badge.external {
+  background-color: var(--primary-light);
+  color: var(--primary-color);
+  border-color: var(--primary-color);
+}
+
+.job-source-badge.local {
+  background-color: var(--accent-light);
+  color: var(--accent-color);
+  border-color: var(--accent-color);
+}
+
+.job-source-badge.recruiter {
+  background-color: var(--bg-surface-secondary);
+  color: var(--text-main);
+  border-color: var(--border-color);
+}
+
+.api-status-bar {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  padding: 0.95rem 1.25rem;
+  margin-bottom: 1.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.25rem;
+  box-shadow: var(--shadow-sm);
+}
+
+.api-status-main {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.api-status-headline {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.api-status-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.provider-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.18rem 0.55rem;
+  border-radius: var(--radius-full);
+  font-size: 0.75rem;
+  font-weight: 600;
+  border: 1px solid var(--border-color);
+  background-color: var(--bg-surface-secondary);
+  color: var(--text-main);
+}
+
+.provider-pill.ok {
+  border-color: var(--accent-color);
+  color: var(--accent-color);
+}
+
+.provider-pill.warn {
+  border-color: var(--status-warning-text);
+  color: var(--status-warning-text);
+}
+
+.api-status-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.load-more-panel {
+  margin-top: 1.75rem;
+  padding: 1.25rem;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+@media (max-width: 1024px) {
+  .jobs-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .jobs-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .api-status-bar,
+  .load-more-panel {
+    flex-direction: column;
+    align-items: stretch;
+  }
 }
 
 .bookmark-btn {
@@ -1151,6 +1285,7 @@
   0% {
     background-position: 200% 0;
   }
+
   100% {
     background-position: -200% 0;
   }
@@ -1817,6 +1952,7 @@
 
 /* 992px and below: Switch to hamburger menu */
 @media (max-width: 992px) {
+
   .desktop-nav,
   .desktop-actions {
     display: none !important;
@@ -2072,7 +2208,8 @@
   }
 
   .brand-logo span:last-child {
-    display: none; /* Show only the logo icon on very small screens */
+    display: none;
+    /* Show only the logo icon on very small screens */
   }
 
   .stats-grid {
@@ -2117,7 +2254,9 @@
    UTILITY: SPINNER ANIMATION (used by SubmitButton loading state)
    ============================================================ */
 @keyframes spin {
-  to { transform: rotate(360deg); }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 /* ============================================================
@@ -2141,6 +2280,7 @@
   .dashboard-stats-grid {
     grid-template-columns: repeat(2, 1fr);
   }
+
   .application-card {
     flex-wrap: wrap;
   }

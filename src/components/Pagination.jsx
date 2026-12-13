@@ -28,7 +28,7 @@ export const Pagination = ({
   endItem,
   onPageChange,
 }) => {
-  if (!totalItems || totalPages <= 0) return null;
+  if (!totalItems || totalPages <= 1) return null;
 
   const pageEntries = buildPageNumbers(currentPage, totalPages);
 

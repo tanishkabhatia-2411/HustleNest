@@ -4,6 +4,7 @@ import { COUNTRIES } from '../pages/Login';
 import {
   BASE_CATEGORIES,
   JOB_SORT_OPTIONS,
+  VALID_JOB_SOURCES,
   VALID_JOB_TYPES,
   VALID_WORK_MODES,
 } from '../utils/jobDiscovery';
@@ -14,6 +15,10 @@ export const FilterPanel = ({
   onFilterChange,
   sortBy = 'newest',
   onSortChange,
+  provider = 'all',
+  onProviderChange,
+  entryLevelOnly = false,
+  onEntryLevelToggle,
   categories = BASE_CATEGORIES,
   onResetFilters,
   totalResults = 0,
@@ -35,6 +40,8 @@ export const FilterPanel = ({
     filters.category !== 'All' ||
     Boolean(filters.location && filters.location.trim()) ||
     Boolean(filters.search && filters.search.trim()) ||
+    provider !== 'all' ||
+    Boolean(entryLevelOnly) ||
     sortBy !== 'newest';
 
   const resultLabel =
@@ -163,23 +170,58 @@ export const FilterPanel = ({
           </select>
         </div>
 
-        <div className="filter-group">
-          <label className="filter-label" htmlFor="filter-sort">
-            Sort By
-          </label>
-          <select
-            id="filter-sort"
-            className="filter-select"
-            value={sortBy}
-            onChange={(e) => onSortChange?.(e.target.value)}
-          >
-            {JOB_SORT_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </div>
+          <div className="filter-group">
+            <label className="filter-label" htmlFor="filter-sort">
+              Sort By
+            </label>
+            <select
+              id="filter-sort"
+              className="filter-select"
+              value={sortBy}
+              onChange={(e) => onSortChange?.(e.target.value)}
+            >
+              {JOB_SORT_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {onProviderChange && (
+            <div className="filter-group">
+              <label className="filter-label" htmlFor="filter-provider">
+                Provider Source
+              </label>
+              <select
+                id="filter-provider"
+                className="filter-select"
+                value={provider}
+                onChange={(e) => onProviderChange(e.target.value)}
+              >
+                {VALID_JOB_SOURCES.map((sourceOpt) => (
+                  <option key={sourceOpt.value} value={sourceOpt.value}>
+                    {sourceOpt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {onEntryLevelToggle && (
+            <div className="filter-group">
+              <span className="filter-label">Experience Focus</span>
+              <Button
+                type="button"
+                variant={entryLevelOnly ? 'secondary' : 'outline'}
+                size="sm"
+                aria-pressed={Boolean(entryLevelOnly)}
+                onClick={() => onEntryLevelToggle(!entryLevelOnly)}
+              >
+                {entryLevelOnly ? '✓ Entry-Level & Internships' : '🎓 Entry-Level & Internships'}
+              </Button>
+            </div>
+          )}
       </div>
 
       <div className="filter-results-bar">

@@ -227,7 +227,7 @@ export const JobDetails = ({ jobs = [], savedJobIds = [], onToggleSave, onApplyC
               </ul>
 
               {hasExternalUrl && (
-                <div style={{ marginTop: '1rem' }}>
+                <div style={{ marginTop: '1rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
                   <a
                     href={job.externalUrl.trim()}
                     target="_blank"
@@ -235,8 +235,27 @@ export const JobDetails = ({ jobs = [], savedJobIds = [], onToggleSave, onApplyC
                     className="btn btn-outline btn-sm"
                     style={{ width: '100%' }}
                   >
-                    View External Listing ↗
+                    {job.provider === 'himalayas'
+                      ? 'Apply on Himalayas ↗'
+                      : job.provider === 'jooble'
+                        ? 'View Listing on Jooble ↗'
+                        : 'View External Listing ↗'}
                   </a>
+                  {isSafeHttpUrl(job.sourceUrl) && job.providerLabel && (
+                    <a
+                      href={job.sourceUrl.trim()}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{
+                        fontSize: '0.78rem',
+                        color: 'var(--text-muted)',
+                        textAlign: 'center',
+                        textDecoration: 'underline',
+                      }}
+                    >
+                      Source: {job.providerLabel}
+                    </a>
+                  )}
                 </div>
               )}
 

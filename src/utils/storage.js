@@ -5,6 +5,7 @@ const KEYS = {
   DEMO_JOBS: 'hustlenest_demo_jobs',
   RECRUITER_JOBS: 'hustlenest_recruiter_jobs',
   LIVE_JOBS: 'hustlenest_live_jobs',
+  LIVE_META: 'hustlenest_live_meta',
   APPLICATIONS: 'hustlenest_applications',
   SAVED_JOBS: 'hustlenest_saved_jobs',
   USER: 'hustlenest_user',
@@ -270,32 +271,97 @@ export const saveStoredJobs = (jobs) => {
   }
 };
 
+const DEFAULT_LIVE_META = {
+  nextPageUrl: null,
+  hasMore: false,
+  reachedPageLimit: false,
+  pagesLoaded: 0,
+  lastFetchedAt: null,
+  source: '',
+  providers: null,
+  queryKey: '',
+};
+
+export const getLiveJobsMeta = () => {
+  try {
+    const raw = localStorage.getItem(KEYS.LIVE_META);
+    if (!raw) return { ...DEFAULT_LIVE_META };
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { ...DEFAULT_LIVE_META };
+    }
+    return {
+      nextPageUrl:
+        typeof parsed.nextPageUrl === 'string' && parsed.nextPageUrl.trim()
+          ? parsed.nextPageUrl.trim()
+          : null,
+      hasMore: Boolean(parsed.hasMore),
+      reachedPageLimit: Boolean(parsed.reachedPageLimit),
+      pagesLoaded: Number.isFinite(Number(parsed.pagesLoaded))
+        ? Math.max(0, Number(parsed.pagesLoaded))
+        : 0,
+      lastFetchedAt: typeof parsed.lastFetchedAt === 'string' ? parsed.lastFetchedAt : null,
+      source: typeof parsed.source === 'string' ? parsed.source : '',
+      providers:
+        parsed.providers && typeof parsed.providers === 'object' ? parsed.providers : null,
+      queryKey: typeof parsed.queryKey === 'string' ? parsed.queryKey : '',
+    };
+  } catch (error) {
+    console.error('Error reading live jobs metadata:', error);
+    return { ...DEFAULT_LIVE_META };
+  }
+};
+
+export const saveLiveJobsMeta = (meta) => {
+  try {
+    const current = getLiveJobsMeta();
+    const nextMeta = {
+      ...current,
+      ...(meta && typeof meta === 'object' ? meta : {}),
+    };
+    localStorage.setItem(KEYS.LIVE_META, JSON.stringify(nextMeta));
+    return { success: true, meta: nextMeta };
+  } catch (error) {
+    console.error('Error saving live jobs metadata:', error);
+    return {
+      success: false,
+      meta: getLiveJobsMeta(),
+      message: 'Could not save live job feed metadata to browser storage.',
+    };
+  }
+};
+
+const normalizeLiveBatch = (jobs) => {
+  const existingLiveById = new Map(
+    readArray(KEYS.LIVE_JOBS)
+      .filter((job) => job && typeof job.id === 'string')
+      .map((job) => [job.id, job])
+  );
+  const storedApps = readArray(KEYS.APPLICATIONS);
+  const appsCountByJobId = storedApps.reduce((acc, app) => {
+    if (app?.jobId) acc.set(app.jobId, (acc.get(app.jobId) || 0) + 1);
+    return acc;
+  }, new Map());
+
+  return uniqueJobs(
+    jobs.map((job) => {
+      const existingCount = Number(existingLiveById.get(job?.id)?.applicantsCount) || 0;
+      const storedAppCount = appsCountByJobId.get(job?.id) || 0;
+      const incomingCount = Number(job?.applicantsCount) || 0;
+      return {
+        ...job,
+        isApiJob: true,
+        status: 'Active',
+        applicantsCount: Math.max(0, incomingCount, existingCount, storedAppCount),
+      };
+    })
+  );
+};
+
 export const saveLiveJobs = (jobs) => {
   try {
     if (!Array.isArray(jobs)) throw new TypeError('Live jobs must be an array.');
-    const existingLiveById = new Map(
-      readArray(KEYS.LIVE_JOBS)
-        .filter((job) => job && typeof job.id === 'string')
-        .map((job) => [job.id, job])
-    );
-    const storedApps = readArray(KEYS.APPLICATIONS);
-    const appsCountByJobId = storedApps.reduce((acc, app) => {
-      if (app?.jobId) acc.set(app.jobId, (acc.get(app.jobId) || 0) + 1);
-      return acc;
-    }, new Map());
-
-    const normalizedJobs = uniqueJobs(
-      jobs.map((job) => {
-        const existingCount = Number(existingLiveById.get(job?.id)?.applicantsCount) || 0;
-        const storedAppCount = appsCountByJobId.get(job?.id) || 0;
-        const incomingCount = Number(job?.applicantsCount) || 0;
-        return {
-          ...job,
-          isApiJob: true,
-          applicantsCount: Math.max(0, incomingCount, existingCount, storedAppCount),
-        };
-      })
-    );
+    const normalizedJobs = normalizeLiveBatch(jobs);
     localStorage.setItem(KEYS.LIVE_JOBS, JSON.stringify(normalizedJobs));
     return { success: true, jobs: normalizedJobs };
   } catch (error) {
@@ -303,6 +369,25 @@ export const saveLiveJobs = (jobs) => {
     return {
       success: false,
       message: 'Could not save live job listings to browser storage.',
+    };
+  }
+};
+
+export const appendLiveJobs = (newJobs) => {
+  try {
+    if (!Array.isArray(newJobs)) throw new TypeError('Live jobs to append must be an array.');
+    const existingLive = readArray(KEYS.LIVE_JOBS).filter((job) => job && typeof job.id === 'string');
+    const existingIds = new Set(existingLive.map((job) => job.id));
+    const combinedNormalized = normalizeLiveBatch([...existingLive, ...newJobs]);
+    const addedCount = combinedNormalized.filter((job) => !existingIds.has(job.id)).length;
+    localStorage.setItem(KEYS.LIVE_JOBS, JSON.stringify(combinedNormalized));
+    return { success: true, jobs: combinedNormalized, addedCount };
+  } catch (error) {
+    console.error('Error appending live jobs:', error);
+    return {
+      success: false,
+      addedCount: 0,
+      message: 'Could not append additional live job listings to browser storage.',
     };
   }
 };
@@ -588,12 +673,12 @@ export const withdrawStoredApplication = (appId, userId) => {
   const updatedJobs = jobs.map((job) =>
     job.id === application.jobId
       ? {
-          ...job,
-          applicantsCount: Math.max(
-            remainingAppsForJob,
-            Math.max(0, (Number(job.applicantsCount) || 0) - 1)
-          ),
-        }
+        ...job,
+        applicantsCount: Math.max(
+          remainingAppsForJob,
+          Math.max(0, (Number(job.applicantsCount) || 0) - 1)
+        ),
+      }
       : job
   );
   if (!saveStoredJobs(updatedJobs)) {

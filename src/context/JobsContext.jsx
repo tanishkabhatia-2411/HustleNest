@@ -2,6 +2,9 @@ import React, { createContext, useState, useCallback } from 'react';
 import {
   getStoredJobs,
   saveLiveJobs,
+  appendLiveJobs,
+  getLiveJobsMeta,
+  saveLiveJobsMeta,
   getSavedJobIds,
   toggleSavedJobId,
   addNewJob,
@@ -16,6 +19,7 @@ export const JobsContext = createContext(null);
 export const JobsProvider = ({ children }) => {
   const [jobs, setJobs] = useState(() => getStoredJobs());
   const [savedJobIds, setSavedJobIds] = useState(() => getSavedJobIds());
+  const [liveJobsMeta, setLiveJobsMeta] = useState(() => getLiveJobsMeta());
 
   // Toggle a job as saved/unsaved
   const toggleSave = useCallback((jobId) => {
@@ -27,10 +31,27 @@ export const JobsProvider = ({ children }) => {
   }, []);
 
   // Replace only the live API source while preserving demo and recruiter jobs.
-  const updateJobsList = useCallback((newJobs) => {
+  const updateJobsList = useCallback((newJobs, metaUpdates) => {
     const result = saveLiveJobs(newJobs);
     if (result.success) {
       setJobs(getStoredJobs());
+      if (metaUpdates && typeof metaUpdates === 'object') {
+        const metaRes = saveLiveJobsMeta(metaUpdates);
+        setLiveJobsMeta(metaRes.meta);
+      }
+    }
+    return result;
+  }, []);
+
+  // Append additional external API listings while preserving loaded and local jobs.
+  const appendJobsList = useCallback((moreJobs, metaUpdates) => {
+    const result = appendLiveJobs(moreJobs);
+    if (result.success) {
+      setJobs(getStoredJobs());
+      if (metaUpdates && typeof metaUpdates === 'object') {
+        const metaRes = saveLiveJobsMeta(metaUpdates);
+        setLiveJobsMeta(metaRes.meta);
+      }
     }
     return result;
   }, []);
@@ -79,8 +100,10 @@ export const JobsProvider = ({ children }) => {
   const value = {
     jobs,
     savedJobIds,
+    liveJobsMeta,
     toggleSave,
     updateJobsList,
+    appendJobsList,
     addJob,
     editJob,
     changeJobStatus,

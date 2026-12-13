@@ -59,8 +59,10 @@ export function App() {
   const {
     jobs,
     savedJobIds,
+    liveJobsMeta,
     toggleSave,
     updateJobsList,
+    appendJobsList,
     addJob,
     editJob,
     changeJobStatus,
@@ -322,9 +324,12 @@ export function App() {
                 jobs={jobs}
                 savedJobIds={savedJobIds}
                 appliedJobIds={appliedJobIds}
+                liveJobsMeta={liveJobsMeta}
                 onToggleSave={handleToggleSave}
                 onApplyClick={handleApplyClick}
                 onUpdateJobsList={updateJobsList}
+                onAppendJobsList={appendJobsList}
+                onNotify={showToast}
               />
             }
           />
