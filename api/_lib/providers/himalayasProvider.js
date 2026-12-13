@@ -5,6 +5,16 @@ const HIMALAYAS_BROWSE_URL = 'https://himalayas.app/jobs/api';
 const HIMALAYAS_SEARCH_URL = 'https://himalayas.app/jobs/api/search';
 const DEFAULT_TIMEOUT_MS = 8500;
 
+const CATEGORY_SEARCH_HINTS = {
+  engineering: 'developer',
+  design: 'design',
+  'data & analytics': 'data',
+  product: 'product',
+  marketing: 'marketing',
+  business: 'business',
+  operations: 'operations',
+};
+
 const mapSortToHimalayas = (sort) => {
   if (sort === 'title-asc') return 'nameAToZ';
   return 'recent';
@@ -65,17 +75,23 @@ export const searchHimalayasJobs = async (
     };
   }
 
+  const trimmedCategory = String(params?.category || '').trim();
+  const categoryHint =
+    !params?.keywords && trimmedCategory && trimmedCategory !== 'All'
+      ? CATEGORY_SEARCH_HINTS[trimmedCategory.toLowerCase()] || trimmedCategory
+      : '';
+  const effectiveKeywords = params?.keywords || categoryHint;
+
   const useCursorBrowse =
     Boolean(params?.cursor) ||
-    (!params?.keywords &&
+    (!effectiveKeywords &&
       (!params?.countryConfig || params.countryConfig.code === 'ALL') &&
       params?.jobType === 'All' &&
       !params?.entryLevelOnly &&
-      page === 1 &&
-      !params?.location);
+      page === 1);
 
   let targetUrl;
-  if (useCursorBrowse && (params?.cursor || (!params?.keywords && params?.countryConfig?.code === 'ALL'))) {
+  if (useCursorBrowse && (params?.cursor || (!effectiveKeywords && params?.countryConfig?.code === 'ALL'))) {
     const query = new URLSearchParams({ limit: String(limit) });
     if (params?.cursor) query.set('cursor', params.cursor);
     targetUrl = `${HIMALAYAS_BROWSE_URL}?${query.toString()}`;
@@ -84,8 +100,8 @@ export const searchHimalayasJobs = async (
       page: String(page),
       sort: mapSortToHimalayas(params?.sort),
     });
-    if (params?.keywords) {
-      query.set('q', params.keywords);
+    if (effectiveKeywords) {
+      query.set('q', effectiveKeywords);
     }
     if (params?.countryConfig?.himalayasCountry) {
       query.set('country', params.countryConfig.himalayasCountry);
@@ -174,12 +190,8 @@ export const searchHimalayasJobs = async (
       if (!normalized || seenIds.has(normalized.id)) continue;
       seenIds.add(normalized.id);
 
-      // Post-filter city/location query cleanly if user specified one
-      if (locationNeedle) {
-        const hay = `${normalized.location} ${normalized.country} ${normalized.description}`.toLowerCase();
-        if (!hay.includes(locationNeedle)) continue;
-      }
-
+      // Himalayas filters by country/worldwide eligibility rather than physical city,
+      // so do not discard remote India/Worldwide jobs when a city preference is entered.
       mappedJobs.push(normalized);
     }
 
@@ -211,11 +223,11 @@ export const searchHimalayasJobs = async (
       attribution: { name: 'Himalayas', url: 'https://himalayas.app' },
       filtering: {
         country: params?.countryConfig?.himalayasCountry ? 'native' : 'none',
-        keywords: params?.keywords ? 'native' : 'none',
+        keywords: effectiveKeywords ? 'native' : 'none',
         jobType: params?.jobType !== 'All' ? 'native' : 'none',
         workMode: 'remote-only-native',
         seniority: params?.entryLevelOnly ? 'native-entry-level' : 'none',
-        location: locationNeedle ? 'post-filter' : 'none',
+        location: locationNeedle ? 'remote-country-eligibility' : 'none',
       },
       fetchedAt: new Date().toISOString(),
     };

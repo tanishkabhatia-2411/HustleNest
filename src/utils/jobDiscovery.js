@@ -144,11 +144,220 @@ export const matchesJobSearch = (job, searchTerm) => {
   );
 };
 
+const CATEGORY_SYNONYMS = {
+  engineering: [
+    'engineering',
+    'engineer',
+    'developer',
+    'software',
+    'software engineering',
+    'software development',
+    'web development',
+    'frontend',
+    'backend',
+    'full stack',
+    'fullstack',
+    'mobile',
+    'devops',
+    'sre',
+    'cloud',
+    'qa',
+    'security',
+    'it',
+    'tech',
+  ],
+  'data & analytics': [
+    'data & analytics',
+    'data science',
+    'data analyst',
+    'data engineer',
+    'analytics',
+    'machine learning',
+    'data',
+  ],
+  design: ['design', 'designer', 'ui/ux', 'ui', 'ux', 'graphic', 'creative'],
+  product: ['product', 'product management', 'product manager'],
+  business: ['business', 'sales', 'finance', 'accounting', 'consulting'],
+  marketing: ['marketing', 'growth', 'seo', 'digital marketing', 'content'],
+  operations: ['operations', 'hr', 'human resources', 'recruiting', 'support', 'customer service'],
+};
+
+const isRemoteJob = (job) => {
+  const wm = String(job?.workMode || '').toLowerCase();
+  const loc = String(job?.location || '').toLowerCase();
+  return job?.provider === 'himalayas' || wm.includes('remote') || loc.startsWith('remote');
+};
+
+const normalizeUiJobType = (rawType) => {
+  const lower = String(rawType || '').toLowerCase().trim();
+  if (!lower || lower === 'not specified') return '';
+  if (lower.includes('intern')) return 'internship';
+  if (lower.includes('part')) return 'part-time';
+  if (lower.includes('contract') || lower.includes('temporary')) return 'contract';
+  if (lower.includes('full')) return 'full-time';
+  return lower;
+};
+
+const matchesCountryFilter = (job, targetCountry) => {
+  if (!targetCountry || targetCountry === 'all') return true;
+
+  const restrictions = Array.isArray(job?.locationRestrictions) ? job.locationRestrictions : [];
+  const jobCountry = String(job?.country || '').toLowerCase().trim();
+  const jobLocation = String(job?.location || '').toLowerCase().trim();
+
+  const isWorldwideHimalayas =
+    job?.provider === 'himalayas' && (jobCountry === 'worldwide' || restrictions.length === 0);
+  const isWorldwideRemote =
+    isRemoteJob(job) &&
+    (jobCountry === 'worldwide' ||
+      jobLocation === 'worldwide' ||
+      jobLocation === 'remote — worldwide' ||
+      jobLocation === 'remote (worldwide)') &&
+    restrictions.length === 0;
+
+  const restrictionsMatch = restrictions.some((c) =>
+    String(c || '').toLowerCase().includes(targetCountry)
+  );
+
+  return (
+    isWorldwideHimalayas ||
+    isWorldwideRemote ||
+    restrictionsMatch ||
+    jobCountry.includes(targetCountry) ||
+    jobLocation.includes(targetCountry) ||
+    (targetCountry === 'worldwide' && isRemoteJob(job))
+  );
+};
+
+const isCountryWideOrGlobalRemoteLocation = (job, selectedCountry) => {
+  if (!isRemoteJob(job)) return false;
+
+  const jobLocation = String(job?.location || '').toLowerCase().trim();
+  const jobCountry = String(job?.country || '').toLowerCase().trim();
+  const restrictions = Array.isArray(job?.locationRestrictions) ? job.locationRestrictions : [];
+  const targetCountry =
+    selectedCountry && selectedCountry !== 'All' ? selectedCountry.toLowerCase().trim() : '';
+
+  if (job?.provider === 'himalayas') {
+    return !targetCountry || matchesCountryFilter(job, targetCountry);
+  }
+
+  const genericGlobalLabels = new Set([
+    '',
+    'remote',
+    'worldwide',
+    'global',
+    'anywhere',
+    'remote — worldwide',
+    'remote (worldwide)',
+    'remote - worldwide',
+    'location not specified',
+  ]);
+  if (genericGlobalLabels.has(jobLocation)) {
+    return !targetCountry || matchesCountryFilter(job, targetCountry);
+  }
+
+  if (
+    jobLocation.startsWith('open to ') ||
+    jobLocation === jobCountry ||
+    jobLocation === `remote (${jobCountry})` ||
+    jobLocation === `remote — ${jobCountry}` ||
+    jobLocation === `remote, ${jobCountry}` ||
+    jobLocation === `remote - ${jobCountry}`
+  ) {
+    if (targetCountry) {
+      return matchesCountryFilter(job, targetCountry);
+    }
+    return restrictions.length === 0 || Boolean(jobCountry);
+  }
+
+  return false;
+};
+
+const matchesCategoryFilter = (job, rawTargetCategory) => {
+  if (!rawTargetCategory || rawTargetCategory === 'All') return true;
+  const targetCat = rawTargetCategory.toLowerCase().trim();
+  const synonyms = CATEGORY_SYNONYMS[targetCat] || [targetCat];
+
+  const primaryCat = String(job?.category || '').toLowerCase().trim();
+  const parentCats = Array.isArray(job?.parentCategories)
+    ? job.parentCategories.map((c) => String(c || '').toLowerCase().trim())
+    : [];
+  const skills = Array.isArray(job?.skills)
+    ? job.skills.map((s) => String(s || '').toLowerCase().trim())
+    : [];
+  const titleLower = String(job?.title || '').toLowerCase().trim();
+
+  if (primaryCat === targetCat || parentCats.includes(targetCat)) return true;
+
+  // Match category or parentCategories against known synonyms (e.g., "Developer" -> "Engineering")
+  const catText = [primaryCat, ...parentCats].filter(Boolean).join(' ');
+  if (synonyms.some((syn) => catText.includes(syn))) {
+    return true;
+  }
+
+  // Fallback for API items whose category/parentCategories are omitted or too granular
+  const isCategoryMissingOrGeneric = !primaryCat || primaryCat === 'general' || primaryCat === 'other';
+  const combinedSignals = [...skills, titleLower].join(' ');
+  if (isCategoryMissingOrGeneric || targetCat === 'engineering') {
+    const titleOrSkillMatch = synonyms.some((syn) => {
+      if (syn.length <= 2) {
+        return new RegExp(`\\b${syn}\\b`, 'i').test(combinedSignals);
+      }
+      return combinedSignals.includes(syn);
+    });
+    if (titleOrSkillMatch) return true;
+  }
+
+  return false;
+};
+
+const matchesEntryLevelFilter = (job) => {
+  const lowerTitle = String(job?.title || '').toLowerCase();
+  const lowerDesc = `${String(job?.description || '')} ${String(job?.eligibility || '')}`.toLowerCase();
+  const seniorityList = Array.isArray(job?.seniority) ? job.seniority : [];
+
+  const hasEntrySeniority = seniorityList.some((s) => {
+    const lower = String(s || '').toLowerCase();
+    return lower.includes('entry') || lower.includes('junior') || lower.includes('intern');
+  });
+  if (hasEntrySeniority) return true;
+
+  if (normalizeUiJobType(job?.type) === 'internship') return true;
+
+  const entryTitleTerms = ['intern', 'junior', 'jr.', 'jr ', 'entry', 'fresher', 'graduate', 'trainee', 'apprentice', 'associate'];
+  if (entryTitleTerms.some((term) => lowerTitle.includes(term))) {
+    return true;
+  }
+
+  const seniorTitleTerms = ['senior', 'sr.', 'staff', 'principal', 'lead', 'director', 'vp', 'manager', 'architect'];
+  if (seniorTitleTerms.some((term) => lowerTitle.includes(term))) {
+    return false;
+  }
+
+  const entryDescTerms = [
+    'entry-level',
+    'entry level',
+    '0-1 year',
+    '0–1 year',
+    '0-2 year',
+    '0–2 year',
+    'fresh graduate',
+    'recent graduate',
+    'no prior experience',
+  ];
+  return entryDescTerms.some((term) => lowerDesc.includes(term));
+};
+
 export const filterJobs = (jobs = [], { search = '', includeInactive = false, ...filters } = {}) => {
   if (!Array.isArray(jobs)) return [];
 
   const mergedFilters = { ...DEFAULT_JOB_FILTERS, ...filters };
   const locationQuery = String(mergedFilters.location || '').toLowerCase().trim();
+  const countryQuery =
+    mergedFilters.country && mergedFilters.country !== 'All'
+      ? String(mergedFilters.country).toLowerCase().trim()
+      : 'all';
 
   return jobs.filter((job) => {
     if (!job || typeof job !== 'object') return false;
@@ -157,10 +366,16 @@ export const filterJobs = (jobs = [], { search = '', includeInactive = false, ..
 
     if (!matchesJobSearch(job, search)) return false;
 
+    if (countryQuery !== 'all' && !matchesCountryFilter(job, countryQuery)) {
+      return false;
+    }
+
     if (locationQuery) {
       const jobLocation = String(job.location || '').toLowerCase();
       const jobCountry = String(job.country || '').toLowerCase();
-      if (!jobLocation.includes(locationQuery) && !jobCountry.includes(locationQuery)) {
+      const literalMatch = jobLocation.includes(locationQuery) || jobCountry.includes(locationQuery);
+      const remoteEligible = isCountryWideOrGlobalRemoteLocation(job, mergedFilters.country);
+      if (!literalMatch && !remoteEligible) {
         return false;
       }
     }
@@ -168,35 +383,29 @@ export const filterJobs = (jobs = [], { search = '', includeInactive = false, ..
     if (mergedFilters.workMode !== 'All') {
       const jobWm = String(job.workMode || '').toLowerCase();
       const targetWm = mergedFilters.workMode.toLowerCase();
-      if (!jobWm.includes(targetWm)) return false;
+      const isImplicitRemote = !jobWm && isRemoteJob(job);
+      if (!jobWm.includes(targetWm) && !(targetWm === 'remote' && isImplicitRemote)) {
+        return false;
+      }
     }
 
     if (mergedFilters.type !== 'All') {
-      const jobType = String(job.type || '').toLowerCase().trim();
-      if (jobType !== mergedFilters.type.toLowerCase()) return false;
+      const normalizedJobType = normalizeUiJobType(job.type);
+      const targetType = mergedFilters.type.toLowerCase();
+      const lowerTitle = String(job.title || '').toLowerCase();
+      const isMissingApiType = Boolean(job.isApiJob) && !normalizedJobType;
+      const titleIndicatesOtherType =
+        lowerTitle.includes('intern') || lowerTitle.includes('part-time') || lowerTitle.includes('contract');
+
+      if (normalizedJobType !== targetType) {
+        if (!(targetType === 'full-time' && isMissingApiType && !titleIndicatesOtherType)) {
+          return false;
+        }
+      }
     }
 
-    if (mergedFilters.country !== 'All') {
-      const targetCountry = mergedFilters.country.toLowerCase();
-      const isWorldwideHimalayas =
-        job.provider === 'himalayas' &&
-        (String(job.country || '').toLowerCase() === 'worldwide' ||
-          (Array.isArray(job.locationRestrictions) && job.locationRestrictions.length === 0));
-      const restrictionsMatch =
-        Array.isArray(job.locationRestrictions) &&
-        job.locationRestrictions.some((c) => String(c || '').toLowerCase().includes(targetCountry));
-      const jobCountry = String(job.country || job.location || '').toLowerCase();
-      const matchesCountry =
-        isWorldwideHimalayas ||
-        restrictionsMatch ||
-        jobCountry.includes(targetCountry) ||
-        (targetCountry === 'worldwide' && jobCountry.includes('remote'));
-      if (!matchesCountry) return false;
-    }
-
-    if (mergedFilters.category !== 'All') {
-      const jobCategory = String(job.category || '').toLowerCase().trim();
-      if (jobCategory !== mergedFilters.category.toLowerCase()) return false;
+    if (!matchesCategoryFilter(job, mergedFilters.category)) {
+      return false;
     }
 
     if (mergedFilters.provider && mergedFilters.provider !== 'all') {
@@ -206,21 +415,8 @@ export const filterJobs = (jobs = [], { search = '', includeInactive = false, ..
       if (mergedFilters.provider === 'himalayas' && job.provider !== 'himalayas') return false;
     }
 
-    if (mergedFilters.entryLevelOnly) {
-      const lowerTitle = String(job.title || '').toLowerCase();
-      const hasEntrySeniority =
-        Array.isArray(job.seniority) &&
-        job.seniority.some((s) => String(s || '').toLowerCase().includes('entry'));
-      const isEntryLike =
-        hasEntrySeniority ||
-        String(job.type || '').toLowerCase() === 'internship' ||
-        lowerTitle.includes('intern') ||
-        lowerTitle.includes('junior') ||
-        lowerTitle.includes('entry') ||
-        lowerTitle.includes('fresher') ||
-        lowerTitle.includes('graduate') ||
-        lowerTitle.includes('trainee');
-      if (!isEntryLike) return false;
+    if (mergedFilters.entryLevelOnly && !matchesEntryLevelFilter(job)) {
+      return false;
     }
 
     return true;

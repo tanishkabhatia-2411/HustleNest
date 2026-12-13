@@ -309,9 +309,9 @@ export const fetchJobsFromApi = async ({
     const timeoutId =
       Number.isFinite(timeoutMs) && timeoutMs > 0
         ? setTimeout(() => {
-            timedOut = true;
-            internalController.abort();
-          }, timeoutMs)
+          timedOut = true;
+          internalController.abort();
+        }, timeoutMs)
         : null;
 
     const newEntry = {
@@ -534,6 +534,7 @@ export const searchMultiProviderJobs = async ({
   keywords = '',
   country = 'India',
   location = '',
+  category = 'All',
   jobType = 'All',
   workMode = 'All',
   entryLevelOnly = false,
@@ -570,6 +571,7 @@ export const searchMultiProviderJobs = async ({
   });
   if (keywords && String(keywords).trim()) query.set('keywords', String(keywords).trim());
   if (location && String(location).trim()) query.set('location', String(location).trim());
+  if (category && category !== 'All') query.set('category', String(category).trim());
   if (entryLevelOnly) query.set('entryLevelOnly', 'true');
 
   const requestUrl = `${endpointUrl}?${query.toString()}`;

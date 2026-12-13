@@ -146,6 +146,40 @@ const formatHimalayasSalary = (minSalary, maxSalary, currency, salaryPeriod) => 
   return parts.join(' ');
 };
 
+const mapHimalayasCategory = (parentCategories, skills) => {
+  const candidates = [...parentCategories, ...skills]
+    .map((entry) => String(entry || '').trim())
+    .filter(Boolean);
+  const combined = candidates.join(' ').toLowerCase();
+
+  if (
+    combined.includes('developer') ||
+    combined.includes('engineer') ||
+    combined.includes('software') ||
+    combined.includes('devops') ||
+    combined.includes('frontend') ||
+    combined.includes('backend')
+  ) {
+    return 'Engineering';
+  }
+  if (combined.includes('data science') || combined.includes('data analyst') || combined.includes('analytics')) {
+    return 'Data & Analytics';
+  }
+  if (combined.includes('design') || combined.includes('ui/ux')) {
+    return 'Design';
+  }
+  if (combined.includes('product')) {
+    return 'Product';
+  }
+  if (combined.includes('marketing')) {
+    return 'Marketing';
+  }
+  if (combined.includes('sales') || combined.includes('business') || combined.includes('finance')) {
+    return 'Business';
+  }
+  return candidates[0] || '';
+};
+
 const formatCategoryTag = (tag) =>
   String(tag || '')
     .replace(/-/g, ' ')
@@ -205,7 +239,7 @@ export const normalizeHimalayasJob = (item, requestedCountryName = '', index = 0
     ),
   ].slice(0, 8);
 
-  const category = normalizeText(rawParents[0]) || skills[0] || 'Engineering';
+  const category = mapHimalayasCategory(rawParents, skills);
   const seniorityList = Array.isArray(item.seniority)
     ? item.seniority.filter((s) => typeof s === 'string' && s.trim())
     : [];
@@ -241,6 +275,7 @@ export const normalizeHimalayasJob = (item, requestedCountryName = '', index = 0
         : `Remote — ${restrictions.slice(0, 2).join(', ')}${restrictions.length > 2 ? '...' : ''}`,
     salary: formatHimalayasSalary(item.minSalary, item.maxSalary, item.currency, item.salaryPeriod),
     category,
+    parentCategories: rawParents.filter((c) => typeof c === 'string' && c.trim()),
     skills,
     description: descriptionText
       ? descriptionText.slice(0, 1500)

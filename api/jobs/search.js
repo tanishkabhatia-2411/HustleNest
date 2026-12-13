@@ -116,6 +116,7 @@ export default async function handler(req, res) {
     country: params.countryCode,
     keywords: params.keywords,
     location: params.location,
+    category: params.category,
     jobType: params.jobType,
     workMode: params.workMode,
     entryLevelOnly: params.entryLevelOnly,

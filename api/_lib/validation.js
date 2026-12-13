@@ -206,6 +206,7 @@ export const validateSearchParams = (rawQuery = {}, { defaultCountry = 'India', 
   const location = String(rawQuery.location ?? '')
     .trim()
     .slice(0, 80);
+  const category = String(rawQuery.category ?? 'All').trim().slice(0, 60) || 'All';
   const cursor = String(rawQuery.cursor ?? '').trim().slice(0, 120);
 
   const rawEntry = String(rawQuery.entryLevelOnly ?? '').trim().toLowerCase();
@@ -220,6 +221,7 @@ export const validateSearchParams = (rawQuery = {}, { defaultCountry = 'India', 
       countryCode: countryCheck.config.code,
       keywords,
       location,
+      category,
       jobType: jobTypeCheck.value,
       workMode: workModeCheck.value,
       sort: sortCheck.value,

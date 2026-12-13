@@ -236,6 +236,7 @@ export const Jobs = ({
       keywords: effectiveSearch.trim(),
       country: urlState.country,
       location: effectiveLocation.trim(),
+      category: urlState.category,
       jobType: urlState.type,
       workMode: urlState.workMode,
       entryLevelOnly: urlState.entryLevelOnly,
@@ -245,6 +246,7 @@ export const Jobs = ({
       effectiveSearch,
       urlState.country,
       effectiveLocation,
+      urlState.category,
       urlState.type,
       urlState.workMode,
       urlState.entryLevelOnly,
@@ -907,19 +909,93 @@ export const Jobs = ({
             )}
           </>
         ) : (
-          <div className="empty-state">
-            <div className="empty-icon">🔍</div>
-            <h3 className="empty-title">No matching jobs found</h3>
-            <p className="empty-desc">
-              {effectiveSearch.trim()
-                ? `No openings matched "${effectiveSearch.trim()}" with the selected filters.`
-                : 'We could not find any job openings matching your current filters.'}{' '}
-              Try adjusting your keywords, country, work mode, or resetting all filters.
-            </p>
-            <Button variant="primary" size="md" onClick={handleResetFilters}>
-              Clear All Filters
-            </Button>
-          </div>
+          (() => {
+            const activeProviderFailed =
+              Boolean(apiError) &&
+              urlState.provider !== 'local' &&
+              (urlState.provider === 'jooble' ||
+                urlState.provider === 'himalayas' ||
+                (effectiveMeta?.providers?.jooble?.ok === false &&
+                  effectiveMeta?.providers?.himalayas?.ok === false));
+
+            const restrictiveReasons = [
+              urlState.country !== 'All' && `Country: ${urlState.country}`,
+              effectiveLocation.trim() && `City: ${effectiveLocation.trim()}`,
+              urlState.type !== 'All' && `Job Type: ${urlState.type}`,
+              urlState.category !== 'All' && `Category: ${urlState.category}`,
+              urlState.workMode !== 'All' && `Work Mode: ${urlState.workMode}`,
+              urlState.entryLevelOnly && 'Experience Focus: Entry-Level & Internships',
+            ].filter(Boolean);
+
+            if (activeProviderFailed) {
+              return (
+                <div className="empty-state" role="alert">
+                  <div className="empty-icon">⚠️</div>
+                  <h3 className="empty-title">Unable to reach selected job provider</h3>
+                  <p className="empty-desc">
+                    <strong>{apiError}</strong> Retry the request or switch to All Sources to view local and other available listings.
+                  </p>
+                  <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'center', flexWrap: 'wrap' }}>
+                    <Button
+                      variant="primary"
+                      size="md"
+                      onClick={() =>
+                        runMultiProviderSearch({
+                          background: activeJobsSummary.externalCount > 0,
+                          userTriggered: true,
+                        })
+                      }
+                      disabled={loading || isRefreshing}
+                    >
+                      Retry Search ↺
+                    </Button>
+                    {urlState.provider !== 'all' && (
+                      <Button variant="outline" size="md" onClick={() => handleProviderChange('all')}>
+                        Switch to All Sources
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              );
+            }
+
+            return (
+              <div className="empty-state">
+                <div className="empty-icon">🔍</div>
+                <h3 className="empty-title">No matching jobs found</h3>
+                <p className="empty-desc">
+                  {effectiveSearch.trim()
+                    ? `No openings matched "${effectiveSearch.trim()}" with the selected filters.`
+                    : 'No openings matched the current combination of filters.'}{' '}
+                  {urlState.provider === 'himalayas' && effectiveLocation.trim()
+                    ? `Note: Himalayas focuses on country-eligible remote jobs (e.g. Country: ${urlState.country}) rather than city-specific hubs like "${effectiveLocation.trim()}". `
+                    : ''}
+                  {restrictiveReasons.length > 0
+                    ? `Active constraints: ${restrictiveReasons.join(' • ')}.`
+                    : ''}
+                </p>
+                <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'center', flexWrap: 'wrap' }}>
+                  {locationInput.trim() && (
+                    <Button
+                      variant="secondary"
+                      size="md"
+                      onClick={() => handleFilterChange('location', '')}
+                    >
+                      Clear City Filter Only
+                    </Button>
+                  )}
+                  {urlState.provider !== 'all' && (
+                    <Button variant="outline" size="md" onClick={() => handleProviderChange('all')}>
+                      Switch to All Sources
+                    </Button>
+                  )}
+                  <Button variant="primary" size="md" onClick={handleResetFilters}>
+                    Clear All Filters
+                  </Button>
+                </div>
+              </div>
+            );
+          })()
         )}
       </div>
     </div>
