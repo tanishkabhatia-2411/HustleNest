@@ -1375,6 +1375,108 @@
 .form-error {
   font-size: 0.8rem;
   color: var(--status-error-text);
+  font-weight: 500;
+}
+
+.form-hint {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  margin-bottom: 0.25rem;
+}
+
+.form-optional-tag {
+  font-size: 0.76rem;
+  font-weight: 500;
+  color: var(--text-light);
+}
+
+.form-field-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+  margin-top: 0.15rem;
+}
+
+.form-char-count {
+  font-size: 0.75rem;
+  color: var(--text-light);
+  white-space: nowrap;
+  margin-left: auto;
+}
+
+.form-char-count.near-limit {
+  color: var(--status-warning-text);
+  font-weight: 600;
+}
+
+.input-password-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.form-input-password {
+  padding-right: 4.25rem;
+}
+
+.password-toggle-btn {
+  position: absolute;
+  right: 0.5rem;
+  padding: 0.25rem 0.55rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--primary-color);
+  background-color: var(--bg-surface-secondary);
+  border: 1px solid var(--border-color);
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.password-toggle-btn:hover {
+  border-color: var(--primary-color);
+  background-color: var(--primary-light);
+}
+
+.password-strength-meter {
+  margin-top: -0.6rem;
+  margin-bottom: 1.15rem;
+}
+
+.password-strength-track {
+  height: 6px;
+  border-radius: var(--radius-full);
+  background-color: var(--bg-surface-secondary);
+  border: 1px solid var(--border-color);
+  overflow: hidden;
+  margin-bottom: 0.35rem;
+}
+
+.password-strength-fill {
+  height: 100%;
+  border-radius: var(--radius-full);
+  transition: width 0.25s ease, background-color 0.25s ease;
+}
+
+.password-strength-fill.error {
+  background-color: var(--status-error-text);
+}
+
+.password-strength-fill.warning {
+  background-color: var(--status-warning-text);
+}
+
+.password-strength-fill.primary {
+  background-color: var(--primary-color);
+}
+
+.password-strength-fill.success {
+  background-color: var(--accent-color);
+}
+
+.password-strength-text {
+  font-size: 0.78rem;
+  color: var(--text-muted);
 }
 
 /* ============================================================

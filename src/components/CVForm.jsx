@@ -1,11 +1,33 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import Button from './Button';
+import {
+  EmailInput,
+  FormError,
+  SelectInput,
+  SubmitButton,
+  TextArea,
+  TextInput,
+} from './forms/FormComponents';
 import { COUNTRIES } from '../pages/Login';
 import { createDefaultCVData } from '../utils/cvDefaults';
+import { focusFirstInvalidField, validateCVForm } from '../utils/validation';
 
 export const CVForm = ({ initialData, value, onChange, onSave, onCancel }) => {
   const [internalData, setInternalData] = useState(() => createDefaultCVData(initialData));
   const formData = value ?? internalData;
+  const formRef = useRef(null);
+
+  const [errors, setErrors] = useState({});
+  const [skillInputError, setSkillInputError] = useState('');
+  const [formBannerError, setFormBannerError] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
+
+  const clearError = (key) => {
+    if (errors[key]) {
+      setErrors((prev) => ({ ...prev, [key]: '' }));
+    }
+    if (formBannerError) setFormBannerError('');
+  };
 
   const updateFormData = (updater) => {
     const nextData = typeof updater === 'function' ? updater(formData) : updater;
@@ -20,6 +42,7 @@ export const CVForm = ({ initialData, value, onChange, onSave, onCancel }) => {
   const handleTextChange = (e) => {
     const { name, value: fieldValue } = e.target;
     updateFormData((prev) => ({ ...prev, [name]: fieldValue }));
+    clearError(name);
   };
 
   // Education Handlers
@@ -31,6 +54,7 @@ export const CVForm = ({ initialData, value, onChange, onSave, onCancel }) => {
         { id: `edu-${Date.now()}`, college: '', degree: '', gradYear: '', cgpa: '' },
       ],
     }));
+    clearError('education');
   };
 
   const handleRemoveEducation = (id) => {
@@ -45,21 +69,32 @@ export const CVForm = ({ initialData, value, onChange, onSave, onCancel }) => {
       ...prev,
       education: prev.education.map((item) => (item.id === id ? { ...item, [field]: fieldValue } : item)),
     }));
+    clearError(`edu_${id}_${field}`);
   };
 
   // Skill Chip Handlers
   const handleAddSkill = () => {
-    if (!formData.newSkillInput.trim()) return;
-    const skillName = formData.newSkillInput.trim();
-    if (!formData.skills.includes(skillName)) {
-      updateFormData((prev) => ({
-        ...prev,
-        skills: [...prev.skills, skillName],
-        newSkillInput: '',
-      }));
-    } else {
-      updateFormData((prev) => ({ ...prev, newSkillInput: '' }));
+    const skillName = String(formData.newSkillInput || '').trim();
+    if (!skillName) {
+      setSkillInputError('Enter a skill name before clicking Add Skill.');
+      return;
     }
+    if (skillName.length > 40) {
+      setSkillInputError('Skill name must be 40 characters or fewer.');
+      return;
+    }
+    if (formData.skills.some((s) => s.toLowerCase() === skillName.toLowerCase())) {
+      setSkillInputError(`"${skillName}" is already in your skills list.`);
+      return;
+    }
+
+    setSkillInputError('');
+    clearError('skills');
+    updateFormData((prev) => ({
+      ...prev,
+      skills: [...prev.skills, skillName],
+      newSkillInput: '',
+    }));
   };
 
   const handleRemoveSkill = (skillToRemove) => {
@@ -92,6 +127,7 @@ export const CVForm = ({ initialData, value, onChange, onSave, onCancel }) => {
       ...prev,
       projects: prev.projects.map((item) => (item.id === id ? { ...item, [field]: fieldValue } : item)),
     }));
+    clearError(`proj_${id}_${field}`);
   };
 
   // Certification Handlers
@@ -117,6 +153,7 @@ export const CVForm = ({ initialData, value, onChange, onSave, onCancel }) => {
       ...prev,
       certifications: prev.certifications.map((item) => (item.id === id ? { ...item, [field]: fieldValue } : item)),
     }));
+    clearError(`cert_${id}_${field}`);
   };
 
   // Work Experience Handlers
@@ -142,9 +179,10 @@ export const CVForm = ({ initialData, value, onChange, onSave, onCancel }) => {
       ...prev,
       experience: prev.experience.map((item) => (item.id === id ? { ...item, [field]: fieldValue } : item)),
     }));
+    clearError(`exp_${id}_${field}`);
   };
 
-  // Frontend Summary Generator (no AI — uses entered data only)
+  // Frontend Summary Generator (uses entered data only)
   const handleGenerateSummary = () => {
     const role = formData.targetRole || 'Software Development';
     const skillsList = formData.skills.length > 0 ? formData.skills.slice(0, 5).join(', ') : '';
@@ -162,127 +200,145 @@ export const CVForm = ({ initialData, value, onChange, onSave, onCancel }) => {
     }
 
     updateFormData((prev) => ({ ...prev, summary: generated }));
+    clearError('summary');
   };
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    onSave(formData);
+    if (isSaving) return;
+
+    const validation = validateCVForm(formData);
+    if (!validation.isValid) {
+      setErrors(validation.errors);
+      setFormBannerError('Please fix the highlighted fields below before saving your resume.');
+      focusFirstInvalidField(formRef.current, validation.errors);
+      return;
+    }
+
+    setErrors({});
+    setFormBannerError('');
+    setIsSaving(true);
+    const result = onSave(formData);
+    setIsSaving(false);
+    if (result && result.success === false) {
+      setFormBannerError(result.message || 'Could not save your resume. Please try again.');
+    }
   };
 
   return (
-    <form onSubmit={handleSubmit} className="cv-form-wrapper">
+    <form ref={formRef} noValidate onSubmit={handleSubmit} className="cv-form-wrapper">
+      {formBannerError && (
+        <div
+          role="alert"
+          style={{
+            backgroundColor: 'var(--status-error-bg)',
+            color: 'var(--status-error-text)',
+            padding: '0.85rem 1.25rem',
+            borderRadius: 'var(--radius-md)',
+            marginBottom: '1.5rem',
+            fontWeight: 600,
+            border: '1px solid var(--status-error-text)',
+          }}
+        >
+          {formBannerError}
+        </div>
+      )}
+
       {/* SECTION A — PERSONAL INFORMATION */}
       <div className="details-card">
         <h3>Section A — Personal Information</h3>
 
         <div className="cv-grid-2">
-          <div className="form-group">
-            <label className="form-label">Full Name *</label>
-            <input
-              type="text"
-              name="fullName"
-              className="form-input"
-              value={formData.fullName}
-              onChange={handleTextChange}
-              placeholder="e.g. Alex Johnson"
-              required
-            />
-          </div>
-          <div className="form-group">
-            <label className="form-label">Email Address *</label>
-            <input
-              type="email"
-              name="email"
-              className="form-input"
-              value={formData.email}
-              onChange={handleTextChange}
-              placeholder="alex.j@university.edu"
-              required
-            />
-          </div>
-        </div>
-
-        <div className="cv-grid-3">
-          <div className="form-group">
-            <label className="form-label">Phone Number</label>
-            <input
-              type="text"
-              name="phone"
-              className="form-input"
-              value={formData.phone}
-              onChange={handleTextChange}
-              placeholder="+91 98765 43210"
-            />
-          </div>
-          <div className="form-group">
-            <label className="form-label">Country</label>
-            <select name="country" className="form-select" value={formData.country} onChange={handleTextChange}>
-              {COUNTRIES.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="form-group">
-            <label className="form-label">City / Location</label>
-            <input
-              type="text"
-              name="city"
-              className="form-input"
-              value={formData.city}
-              onChange={handleTextChange}
-              placeholder="e.g. Bengaluru"
-            />
-          </div>
-        </div>
-
-        <div className="form-group">
-          <label className="form-label">Professional Title / Role Headline</label>
-          <input
-            type="text"
-            name="title"
-            className="form-input"
-            value={formData.title}
+          <TextInput
+            id="cv-fullName"
+            name="fullName"
+            label="Full Name"
+            value={formData.fullName}
             onChange={handleTextChange}
-            placeholder="e.g. Frontend Developer or Computer Science Graduate"
+            placeholder="e.g. Alex Johnson"
+            error={errors.fullName}
+            required
+          />
+          <EmailInput
+            id="cv-email"
+            name="email"
+            label="Email Address"
+            value={formData.email}
+            onChange={handleTextChange}
+            placeholder="alex.j@university.edu"
+            error={errors.email}
+            required
           />
         </div>
 
         <div className="cv-grid-3">
-          <div className="form-group">
-            <label className="form-label">LinkedIn URL (Optional)</label>
-            <input
-              type="url"
-              name="linkedin"
-              className="form-input"
-              value={formData.linkedin}
-              onChange={handleTextChange}
-              placeholder="https://linkedin.com/in/alex"
-            />
-          </div>
-          <div className="form-group">
-            <label className="form-label">GitHub URL (Optional)</label>
-            <input
-              type="url"
-              name="github"
-              className="form-input"
-              value={formData.github}
-              onChange={handleTextChange}
-              placeholder="https://github.com/alex"
-            />
-          </div>
-          <div className="form-group">
-            <label className="form-label">Portfolio URL (Optional)</label>
-            <input
-              type="url"
-              name="portfolio"
-              className="form-input"
-              value={formData.portfolio}
-              onChange={handleTextChange}
-              placeholder="https://alexportfolio.dev"
-            />
-          </div>
+          <TextInput
+            id="cv-phone"
+            name="phone"
+            label="Phone Number"
+            value={formData.phone}
+            onChange={handleTextChange}
+            placeholder="+91 98765 43210"
+            error={errors.phone}
+          />
+          <SelectInput
+            id="cv-country"
+            name="country"
+            label="Country"
+            value={formData.country}
+            onChange={handleTextChange}
+            options={COUNTRIES}
+          />
+          <TextInput
+            id="cv-city"
+            name="city"
+            label="City / Location"
+            value={formData.city}
+            onChange={handleTextChange}
+            placeholder="e.g. Bengaluru"
+          />
+        </div>
+
+        <TextInput
+          id="cv-title"
+          name="title"
+          label="Professional Title / Role Headline"
+          value={formData.title}
+          onChange={handleTextChange}
+          placeholder="e.g. Frontend Developer or Computer Science Graduate"
+        />
+
+        <div className="cv-grid-3">
+          <TextInput
+            id="cv-linkedin"
+            name="linkedin"
+            type="url"
+            label="LinkedIn URL"
+            value={formData.linkedin}
+            onChange={handleTextChange}
+            placeholder="https://linkedin.com/in/alex"
+            error={errors.linkedin}
+          />
+          <TextInput
+            id="cv-github"
+            name="github"
+            type="url"
+            label="GitHub URL"
+            value={formData.github}
+            onChange={handleTextChange}
+            placeholder="https://github.com/alex"
+            error={errors.github}
+          />
+          <TextInput
+            id="cv-portfolio"
+            name="portfolio"
+            type="url"
+            label="Portfolio URL"
+            value={formData.portfolio}
+            onChange={handleTextChange}
+            placeholder="https://alexportfolio.dev"
+            error={errors.portfolio}
+          />
         </div>
       </div>
 
@@ -290,53 +346,64 @@ export const CVForm = ({ initialData, value, onChange, onSave, onCancel }) => {
       <div className="details-card">
         <h3>Section B — Career Preferences</h3>
         <div className="cv-grid-2">
-          <div className="form-group">
-            <label className="form-label">Target Job Category / Role</label>
-            <select name="targetRole" className="form-select" value={formData.targetRole} onChange={handleTextChange}>
-              <option value="Software Developer">Software Developer</option>
-              <option value="Frontend Developer">Frontend Developer</option>
-              <option value="Backend Developer">Backend Developer</option>
-              <option value="Full Stack Developer">Full Stack Developer</option>
-              <option value="Data Analyst">Data Analyst</option>
-              <option value="Data Scientist">Data Scientist</option>
-              <option value="UI/UX Designer">UI/UX Designer</option>
-              <option value="Product Manager">Product Manager</option>
-              <option value="DevOps Engineer">DevOps Engineer</option>
-              <option value="Mobile Developer">Mobile Developer</option>
-              <option value="Other">Other</option>
-            </select>
-          </div>
+          <SelectInput
+            id="cv-targetRole"
+            name="targetRole"
+            label="Target Job Category / Role"
+            value={formData.targetRole}
+            onChange={handleTextChange}
+            options={[
+              'Software Developer',
+              'Frontend Developer',
+              'Backend Developer',
+              'Full Stack Developer',
+              'Data Analyst',
+              'Data Scientist',
+              'UI/UX Designer',
+              'Product Manager',
+              'DevOps Engineer',
+              'Mobile Developer',
+              'Other',
+            ]}
+          />
 
-          <div className="form-group">
-            <label className="form-label">Preferred Work Mode</label>
-            <select name="workMode" className="form-select" value={formData.workMode} onChange={handleTextChange}>
-              <option value="Any">Any Work Mode</option>
-              <option value="Remote / Work from Home">Remote / Work from Home</option>
-              <option value="Office">Office / On-site</option>
-              <option value="Hybrid">Hybrid</option>
-            </select>
-          </div>
+          <SelectInput
+            id="cv-workMode"
+            name="workMode"
+            label="Preferred Work Mode"
+            value={formData.workMode}
+            onChange={handleTextChange}
+            options={[
+              { value: 'Any', label: 'Any Work Mode' },
+              { value: 'Remote / Work from Home', label: 'Remote / Work from Home' },
+              { value: 'Office', label: 'Office / On-site' },
+              { value: 'Hybrid', label: 'Hybrid' },
+            ]}
+          />
         </div>
 
         <div className="cv-grid-2">
-          <div className="form-group">
-            <label className="form-label">Preferred Job Location</label>
-            <select name="searchLocation" className="form-select" value={formData.searchLocation} onChange={handleTextChange}>
-              <option value="Worldwide">Worldwide / Global</option>
-              <option value="My country">My Country ({formData.country})</option>
-              <option value="Specific country">Specific Country</option>
-            </select>
-          </div>
+          <SelectInput
+            id="cv-searchLocation"
+            name="searchLocation"
+            label="Preferred Job Location"
+            value={formData.searchLocation}
+            onChange={handleTextChange}
+            options={[
+              { value: 'Worldwide', label: 'Worldwide / Global' },
+              { value: 'My country', label: `My Country (${formData.country})` },
+              { value: 'Specific country', label: 'Specific Country' },
+            ]}
+          />
 
-          <div className="form-group">
-            <label className="form-label">Employment Type</label>
-            <select name="employmentType" className="form-select" value={formData.employmentType} onChange={handleTextChange}>
-              <option value="Full-time">Full-time</option>
-              <option value="Internship">Internship</option>
-              <option value="Part-time">Part-time</option>
-              <option value="Contract">Contract</option>
-            </select>
-          </div>
+          <SelectInput
+            id="cv-employmentType"
+            name="employmentType"
+            label="Employment Type"
+            value={formData.employmentType}
+            onChange={handleTextChange}
+            options={['Full-time', 'Internship', 'Part-time', 'Contract']}
+          />
         </div>
       </div>
 
@@ -348,6 +415,7 @@ export const CVForm = ({ initialData, value, onChange, onSave, onCancel }) => {
             + Add Education
           </Button>
         </div>
+        {errors.education && <FormError message={errors.education} />}
 
         {formData.education.map((edu, idx) => (
           <div
@@ -375,50 +443,47 @@ export const CVForm = ({ initialData, value, onChange, onSave, onCancel }) => {
               )}
             </div>
 
-            <div className="form-group">
-              <label className="form-label">College / University *</label>
-              <input
-                type="text"
-                className="form-input"
-                value={edu.college}
-                onChange={(e) => handleEducationChange(edu.id, 'college', e.target.value)}
-                placeholder="e.g. Stanford University or NIT Warangal"
-              />
-            </div>
+            <TextInput
+              id={`edu_${edu.id}_college`}
+              name={`edu_${edu.id}_college`}
+              label="College / University"
+              value={edu.college}
+              onChange={(e) => handleEducationChange(edu.id, 'college', e.target.value)}
+              placeholder="e.g. Stanford University or NIT Warangal"
+              error={errors[`edu_${edu.id}_college`]}
+              required={idx === 0}
+            />
 
             <div className="cv-grid-2-1-1">
-              <div className="form-group">
-                <label className="form-label">Degree & Major</label>
-                <input
-                  type="text"
-                  className="form-input"
-                  value={edu.degree}
-                  onChange={(e) => handleEducationChange(edu.id, 'degree', e.target.value)}
-                  placeholder="e.g. B.Tech in Computer Science"
-                />
-              </div>
+              <TextInput
+                id={`edu_${edu.id}_degree`}
+                name={`edu_${edu.id}_degree`}
+                label="Degree & Major"
+                value={edu.degree}
+                onChange={(e) => handleEducationChange(edu.id, 'degree', e.target.value)}
+                placeholder="e.g. B.Tech in Computer Science"
+                error={errors[`edu_${edu.id}_degree`]}
+                required={idx === 0}
+              />
 
-              <div className="form-group">
-                <label className="form-label">Graduation Year</label>
-                <input
-                  type="text"
-                  className="form-input"
-                  value={edu.gradYear}
-                  onChange={(e) => handleEducationChange(edu.id, 'gradYear', e.target.value)}
-                  placeholder="e.g. 2026"
-                />
-              </div>
+              <TextInput
+                id={`edu_${edu.id}_gradYear`}
+                name={`edu_${edu.id}_gradYear`}
+                label="Graduation Year"
+                value={edu.gradYear}
+                onChange={(e) => handleEducationChange(edu.id, 'gradYear', e.target.value)}
+                placeholder="e.g. 2026"
+                error={errors[`edu_${edu.id}_gradYear`]}
+              />
 
-              <div className="form-group">
-                <label className="form-label">CGPA / %</label>
-                <input
-                  type="text"
-                  className="form-input"
-                  value={edu.cgpa}
-                  onChange={(e) => handleEducationChange(edu.id, 'cgpa', e.target.value)}
-                  placeholder="e.g. 8.4"
-                />
-              </div>
+              <TextInput
+                id={`edu_${edu.id}_cgpa`}
+                name={`edu_${edu.id}_cgpa`}
+                label="CGPA / %"
+                value={edu.cgpa}
+                onChange={(e) => handleEducationChange(edu.id, 'cgpa', e.target.value)}
+                placeholder="e.g. 8.4"
+              />
             </div>
           </div>
         ))}
@@ -426,18 +491,26 @@ export const CVForm = ({ initialData, value, onChange, onSave, onCancel }) => {
 
       {/* SECTION D — SKILLS */}
       <div className="details-card">
-        <h3>Section D — Technical & Soft Skills</h3>
+        <h3>
+          Section D — Technical &amp; Soft Skills{' '}
+          <span style={{ color: 'var(--status-error-text)' }} aria-hidden="true">*</span>
+        </h3>
         <p style={{ fontSize: '0.88rem', color: 'var(--text-muted)', marginBottom: '1rem' }}>
           Add your own languages, frameworks, tools, or soft skills. Press Enter or click Add Skill.
         </p>
 
-        <div style={{ display: 'flex', gap: '0.75rem', marginBottom: '1.25rem', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: '0.75rem', marginBottom: '0.6rem', flexWrap: 'wrap', alignItems: 'flex-start' }}>
           <input
+            id="cv-newSkillInput"
             type="text"
-            className="form-input"
+            aria-label="Add a technical or soft skill"
+            className={`form-input${skillInputError || errors.skills ? ' form-input-error' : ''}`}
             style={{ flex: 1, minWidth: '160px' }}
             value={formData.newSkillInput}
-            onChange={(e) => updateFormData((prev) => ({ ...prev, newSkillInput: e.target.value }))}
+            onChange={(e) => {
+              setSkillInputError('');
+              updateFormData((prev) => ({ ...prev, newSkillInput: e.target.value }));
+            }}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 e.preventDefault();
@@ -451,9 +524,15 @@ export const CVForm = ({ initialData, value, onChange, onSave, onCancel }) => {
           </Button>
         </div>
 
+        {(skillInputError || errors.skills) && (
+          <div style={{ marginBottom: '0.85rem' }}>
+            <FormError message={skillInputError || errors.skills} />
+          </div>
+        )}
+
         {formData.skills.length === 0 && (
           <p style={{ fontSize: '0.85rem', color: 'var(--text-light)', fontStyle: 'italic' }}>
-            No skills added yet. Type a skill above and click Add.
+            No skills added yet. Add at least one skill above.
           </p>
         )}
 
@@ -473,6 +552,7 @@ export const CVForm = ({ initialData, value, onChange, onSave, onCancel }) => {
               {skill}
               <button
                 type="button"
+                aria-label={`Remove skill ${skill}`}
                 onClick={() => handleRemoveSkill(skill)}
                 style={{ color: 'var(--status-error-text)', cursor: 'pointer', fontWeight: 700, background: 'none', border: 'none', lineHeight: 1 }}
               >
@@ -519,50 +599,49 @@ export const CVForm = ({ initialData, value, onChange, onSave, onCancel }) => {
             </div>
 
             <div className="cv-grid-2-1">
-              <div className="form-group">
-                <label className="form-label">Project Title</label>
-                <input
-                  type="text"
-                  className="form-input"
-                  value={proj.title}
-                  onChange={(e) => handleProjectChange(proj.id, 'title', e.target.value)}
-                  placeholder="e.g. HustleNest Global Job Portal"
-                />
-              </div>
+              <TextInput
+                id={`proj_${proj.id}_title`}
+                name={`proj_${proj.id}_title`}
+                label="Project Title"
+                value={proj.title}
+                onChange={(e) => handleProjectChange(proj.id, 'title', e.target.value)}
+                placeholder="e.g. HustleNest Global Job Portal"
+                error={errors[`proj_${proj.id}_title`]}
+              />
 
-              <div className="form-group">
-                <label className="form-label">Technologies Used</label>
-                <input
-                  type="text"
-                  className="form-input"
-                  value={proj.technologies}
-                  onChange={(e) => handleProjectChange(proj.id, 'technologies', e.target.value)}
-                  placeholder="React, CSS3, Vite"
-                />
-              </div>
-            </div>
-
-            <div className="form-group">
-              <label className="form-label">Project Description</label>
-              <textarea
-                rows="2"
-                className="form-textarea"
-                value={proj.description}
-                onChange={(e) => handleProjectChange(proj.id, 'description', e.target.value)}
-                placeholder="Describe what you built, your role, and key achievements..."
+              <TextInput
+                id={`proj_${proj.id}_technologies`}
+                name={`proj_${proj.id}_technologies`}
+                label="Technologies Used"
+                value={proj.technologies}
+                onChange={(e) => handleProjectChange(proj.id, 'technologies', e.target.value)}
+                placeholder="React, CSS3, Vite"
               />
             </div>
 
-            <div className="form-group">
-              <label className="form-label">Project / Demo Link (Optional)</label>
-              <input
-                type="url"
-                className="form-input"
-                value={proj.link}
-                onChange={(e) => handleProjectChange(proj.id, 'link', e.target.value)}
-                placeholder="https://github.com/username/project"
-              />
-            </div>
+            <TextArea
+              id={`proj_${proj.id}_description`}
+              name={`proj_${proj.id}_description`}
+              label="Project Description"
+              rows={2}
+              value={proj.description}
+              onChange={(e) => handleProjectChange(proj.id, 'description', e.target.value)}
+              placeholder="Describe what you built, your role, and key achievements..."
+              error={errors[`proj_${proj.id}_description`]}
+              maxLength={600}
+              showCount
+            />
+
+            <TextInput
+              id={`proj_${proj.id}_link`}
+              name={`proj_${proj.id}_link`}
+              type="url"
+              label="Project / Demo Link"
+              value={proj.link}
+              onChange={(e) => handleProjectChange(proj.id, 'link', e.target.value)}
+              placeholder="https://github.com/username/project"
+              error={errors[`proj_${proj.id}_link`]}
+            />
           </div>
         ))}
       </div>
@@ -601,38 +680,33 @@ export const CVForm = ({ initialData, value, onChange, onSave, onCancel }) => {
             </div>
 
             <div className="cv-grid-cert">
-              <div className="form-group" style={{ marginBottom: 0 }}>
-                <label className="form-label">Certification Name</label>
-                <input
-                  type="text"
-                  className="form-input"
-                  value={cert.name}
-                  onChange={(e) => handleCertificationChange(cert.id, 'name', e.target.value)}
-                  placeholder="e.g. AWS Cloud Practitioner"
-                />
-              </div>
+              <TextInput
+                id={`cert_${cert.id}_name`}
+                name={`cert_${cert.id}_name`}
+                label="Certification Name"
+                value={cert.name}
+                onChange={(e) => handleCertificationChange(cert.id, 'name', e.target.value)}
+                placeholder="e.g. AWS Cloud Practitioner"
+                error={errors[`cert_${cert.id}_name`]}
+              />
 
-              <div className="form-group" style={{ marginBottom: 0 }}>
-                <label className="form-label">Issuing Organization</label>
-                <input
-                  type="text"
-                  className="form-input"
-                  value={cert.issuer}
-                  onChange={(e) => handleCertificationChange(cert.id, 'issuer', e.target.value)}
-                  placeholder="e.g. Amazon Web Services"
-                />
-              </div>
+              <TextInput
+                id={`cert_${cert.id}_issuer`}
+                name={`cert_${cert.id}_issuer`}
+                label="Issuing Organization"
+                value={cert.issuer}
+                onChange={(e) => handleCertificationChange(cert.id, 'issuer', e.target.value)}
+                placeholder="e.g. Amazon Web Services"
+              />
 
-              <div className="form-group" style={{ marginBottom: 0 }}>
-                <label className="form-label">Year (Optional)</label>
-                <input
-                  type="text"
-                  className="form-input"
-                  value={cert.date}
-                  onChange={(e) => handleCertificationChange(cert.id, 'date', e.target.value)}
-                  placeholder="e.g. 2024"
-                />
-              </div>
+              <TextInput
+                id={`cert_${cert.id}_date`}
+                name={`cert_${cert.id}_date`}
+                label="Year"
+                value={cert.date}
+                onChange={(e) => handleCertificationChange(cert.id, 'date', e.target.value)}
+                placeholder="e.g. 2024"
+              />
             </div>
           </div>
         ))}
@@ -677,50 +751,48 @@ export const CVForm = ({ initialData, value, onChange, onSave, onCancel }) => {
             </div>
 
             <div className="cv-grid-exp">
-              <div className="form-group">
-                <label className="form-label">Job / Role Title</label>
-                <input
-                  type="text"
-                  className="form-input"
-                  value={exp.title}
-                  onChange={(e) => handleExperienceChange(exp.id, 'title', e.target.value)}
-                  placeholder="e.g. Software Intern"
-                />
-              </div>
+              <TextInput
+                id={`exp_${exp.id}_title`}
+                name={`exp_${exp.id}_title`}
+                label="Job / Role Title"
+                value={exp.title}
+                onChange={(e) => handleExperienceChange(exp.id, 'title', e.target.value)}
+                placeholder="e.g. Software Intern"
+                error={errors[`exp_${exp.id}_title`]}
+              />
 
-              <div className="form-group">
-                <label className="form-label">Company Name</label>
-                <input
-                  type="text"
-                  className="form-input"
-                  value={exp.company}
-                  onChange={(e) => handleExperienceChange(exp.id, 'company', e.target.value)}
-                  placeholder="e.g. TechCorp"
-                />
-              </div>
+              <TextInput
+                id={`exp_${exp.id}_company`}
+                name={`exp_${exp.id}_company`}
+                label="Company Name"
+                value={exp.company}
+                onChange={(e) => handleExperienceChange(exp.id, 'company', e.target.value)}
+                placeholder="e.g. TechCorp"
+                error={errors[`exp_${exp.id}_company`]}
+              />
 
-              <div className="form-group">
-                <label className="form-label">Duration</label>
-                <input
-                  type="text"
-                  className="form-input"
-                  value={exp.duration}
-                  onChange={(e) => handleExperienceChange(exp.id, 'duration', e.target.value)}
-                  placeholder="e.g. 3 Months (Summer 2025)"
-                />
-              </div>
-            </div>
-
-            <div className="form-group">
-              <label className="form-label">Responsibilities & Key Contributions</label>
-              <textarea
-                rows="2"
-                className="form-textarea"
-                value={exp.responsibilities}
-                onChange={(e) => handleExperienceChange(exp.id, 'responsibilities', e.target.value)}
-                placeholder="Describe your responsibilities, achievements, and impact..."
+              <TextInput
+                id={`exp_${exp.id}_duration`}
+                name={`exp_${exp.id}_duration`}
+                label="Duration"
+                value={exp.duration}
+                onChange={(e) => handleExperienceChange(exp.id, 'duration', e.target.value)}
+                placeholder="e.g. 3 Months (Summer 2025)"
               />
             </div>
+
+            <TextArea
+              id={`exp_${exp.id}_responsibilities`}
+              name={`exp_${exp.id}_responsibilities`}
+              label="Responsibilities & Key Contributions"
+              rows={2}
+              value={exp.responsibilities}
+              onChange={(e) => handleExperienceChange(exp.id, 'responsibilities', e.target.value)}
+              placeholder="Describe your responsibilities, achievements, and impact..."
+              error={errors[`exp_${exp.id}_responsibilities`]}
+              maxLength={600}
+              showCount
+            />
           </div>
         ))}
       </div>
@@ -737,28 +809,34 @@ export const CVForm = ({ initialData, value, onChange, onSave, onCancel }) => {
           Write your own summary, or click Auto-Generate to create one based on your entered skills and education.
         </p>
 
-        <div className="form-group">
-          <textarea
-            name="summary"
-            rows="4"
-            className="form-textarea"
-            value={formData.summary}
-            onChange={handleTextChange}
-            placeholder="Write a brief professional summary highlighting your background, skills, and career goals..."
-          />
-        </div>
+        <TextArea
+          id="cv-summary"
+          name="summary"
+          rows={4}
+          value={formData.summary}
+          onChange={handleTextChange}
+          placeholder="Write a brief professional summary highlighting your background, skills, and career goals..."
+          error={errors.summary}
+          maxLength={1000}
+          showCount
+        />
       </div>
 
       {/* SUBMIT BUTTONS */}
-      <div className="no-print" style={{ display: 'flex', justifyContent: 'flex-end', gap: '1rem', marginTop: '2rem', flexWrap: 'wrap' }}>
+      <div className="no-print" style={{ display: 'flex', justifyContent: 'flex-end', gap: '1rem', marginTop: '2rem', flexWrap: 'wrap', alignItems: 'center' }}>
         {onCancel && (
-          <Button variant="outline" size="lg" type="button" onClick={onCancel}>
+          <Button variant="outline" size="lg" type="button" onClick={onCancel} disabled={isSaving}>
             Cancel
           </Button>
         )}
-        <Button variant="primary" size="lg" type="submit">
-          Save My Candidate CV 💾
-        </Button>
+        <SubmitButton
+          label="Save My Candidate CV 💾"
+          loadingLabel="Saving CV..."
+          isLoading={isSaving}
+          size="lg"
+          fullWidth={false}
+          style={{ marginTop: 0 }}
+        />
       </div>
     </form>
   );

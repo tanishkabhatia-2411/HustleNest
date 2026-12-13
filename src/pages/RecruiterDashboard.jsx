@@ -18,7 +18,7 @@ import {
   getJobStatus,
   isValidStatusTransition,
 } from '../utils/storage';
-import { validateJobForm } from '../utils/validation';
+import { focusFirstInvalidField, validateJobForm } from '../utils/validation';
 
 const INITIAL_JOB_FORM = {
   title: '',
@@ -83,6 +83,7 @@ export const RecruiterDashboard = ({
   const [formErrors, setFormErrors] = useState({});
   const [submitError, setSubmitError] = useState('');
   const [isSavingJob, setIsSavingJob] = useState(false);
+  const jobFormRef = useRef(null);
 
   // Delete / Archive Confirmation Modal State
   const [confirmAction, setConfirmAction] = useState(null); // { job, mode: 'delete' | 'archive', linkedAppsCount }
@@ -184,6 +185,7 @@ export const RecruiterDashboard = ({
     const validation = validateJobForm(jobForm);
     if (!validation.isValid) {
       setFormErrors(validation.errors);
+      focusFirstInvalidField(jobFormRef.current, validation.errors);
       return;
     }
 
@@ -701,7 +703,7 @@ export const RecruiterDashboard = ({
             </div>
           )}
 
-          <form noValidate onSubmit={handleJobSubmit}>
+          <form ref={jobFormRef} noValidate onSubmit={handleJobSubmit}>
             <TextInput
               id="job-title"
               name="title"
@@ -854,6 +856,8 @@ export const RecruiterDashboard = ({
               onChange={handleInputChange}
               placeholder="Provide overview of key responsibilities, stack, and expectations..."
               error={formErrors.description}
+              maxLength={1500}
+              showCount
               required
             />
 

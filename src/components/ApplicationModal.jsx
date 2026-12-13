@@ -2,26 +2,34 @@ import React, { useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Button from './Button';
 import Modal from './Modal';
-import { getUserId } from '../utils/storage';
+import {
+  EmailInput,
+  SubmitButton,
+  TextArea,
+  TextInput,
+} from './forms/FormComponents';
+import { getJobStatus, getUserId, isJobAcceptingApplications } from '../utils/storage';
 import { useAuth } from '../hooks/useContextHooks';
+import { focusFirstInvalidField, validateApplicationForm } from '../utils/validation';
 
 export const ApplicationModal = ({ job, user, savedCV: propSavedCV, onClose, onSubmitApplication }) => {
   const navigate = useNavigate();
   const userId = getUserId(user);
-  // Read savedCV from AuthContext — always up to date without prop drilling
   const { savedCV: contextSavedCV } = useAuth();
   const rawSavedCV = contextSavedCV ?? propSavedCV;
   const savedCV = rawSavedCV && (rawSavedCV.fullName || rawSavedCV.email) ? rawSavedCV : null;
 
   const [useSavedCV, setUseSavedCV] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
   const nameInputRef = useRef(null);
+  const formRef = useRef(null);
 
   const [formData, setFormData] = useState({
     studentName: user?.name || '',
     studentEmail: user?.email || '',
     college: user?.college || '',
-    cgpa: user?.cgpa || '8.4',
+    cgpa: user?.cgpa || '',
     resumeUrl: '',
     coverLetter: '',
   });
@@ -30,11 +38,22 @@ export const ApplicationModal = ({ job, user, savedCV: propSavedCV, onClose, onS
 
   if (!job) return null;
 
+  const jobAccepting = isJobAcceptingApplications(job);
+  const jobStatusLabel = getJobStatus(job);
+
   const handleChange = (e) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
     if (errors[name]) {
       setErrors((prev) => ({ ...prev, [name]: '' }));
+    }
+    if (submitError) setSubmitError('');
+  };
+
+  const handleBlur = (fieldName) => {
+    const { errors: validationErrors } = validateApplicationForm(formData);
+    if (validationErrors[fieldName]) {
+      setErrors((prev) => ({ ...prev, [fieldName]: validationErrors[fieldName] }));
     }
   };
 
@@ -47,44 +66,53 @@ export const ApplicationModal = ({ job, user, savedCV: propSavedCV, onClose, onS
       studentEmail: savedCV.email || prev.studentEmail,
       college: savedCV.education?.[0]?.college || prev.college,
     }));
-  };
-
-  const validate = () => {
-    const newErrors = {};
-    if (!formData.studentName.trim()) newErrors.studentName = 'Full Name is required';
-    if (!formData.studentEmail.trim()) {
-      newErrors.studentEmail = 'Email address is required';
-    } else if (!/\S+@\S+\.\S+/.test(formData.studentEmail)) {
-      newErrors.studentEmail = 'Enter a valid email address';
-    }
-    if (!formData.college.trim()) newErrors.college = 'College/University is required';
-
-    setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
+    setErrors((prev) => ({
+      ...prev,
+      studentName: savedCV.fullName ? '' : prev.studentName,
+      studentEmail: savedCV.email ? '' : prev.studentEmail,
+      college: savedCV.education?.[0]?.college ? '' : prev.college,
+    }));
   };
 
   const handleSubmit = (e) => {
     e.preventDefault();
     if (isSubmitting) return;
-    if (validate()) {
-      setIsSubmitting(true);
-      const result = onSubmitApplication({
-        jobId: job.id,
-        jobTitle: job.title,
-        company: job.company,
-        location: job.location,
-        salary: job.salary,
-        type: job.type,
-        workMode: job.workMode,
-        userId,
-        userEmail: user?.email || formData.studentEmail,
-        attachedCV: useSavedCV ? savedCV : null,
-        ...formData,
-        resumeUrl: formData.resumeUrl.trim(),
-      });
-      if (result && result.success === false) {
-        setIsSubmitting(false);
-      }
+
+    if (!jobAccepting) {
+      setSubmitError(`This position is currently ${jobStatusLabel.toLowerCase()} and is not accepting applications.`);
+      return;
+    }
+
+    setSubmitError('');
+    const validation = validateApplicationForm(formData);
+    if (!validation.isValid) {
+      setErrors(validation.errors);
+      focusFirstInvalidField(formRef.current, validation.errors);
+      return;
+    }
+
+    setIsSubmitting(true);
+    const result = onSubmitApplication({
+      jobId: job.id,
+      jobTitle: job.title,
+      company: job.company,
+      location: job.location,
+      salary: job.salary,
+      type: job.type,
+      workMode: job.workMode,
+      userId,
+      userEmail: user?.email || formData.studentEmail.trim(),
+      attachedCV: useSavedCV ? savedCV : null,
+      studentName: formData.studentName.trim(),
+      studentEmail: formData.studentEmail.trim(),
+      college: formData.college.trim(),
+      cgpa: formData.cgpa.trim(),
+      resumeUrl: formData.resumeUrl.trim(),
+      coverLetter: formData.coverLetter.trim(),
+    });
+    if (result && result.success === false) {
+      setIsSubmitting(false);
+      setSubmitError(result.message || 'Could not submit application. Please try again.');
     }
   };
 
@@ -126,7 +154,7 @@ export const ApplicationModal = ({ job, user, savedCV: propSavedCV, onClose, onS
               </strong>
             </div>
             <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: '0.65rem' }}>
-              Includes your saved HustleNest CV profile data (not a PDF file upload). You can also add an external resume URL below.
+              Includes your saved HustleNest CV profile data (not an uploaded PDF file). You can also add an external resume URL below.
             </p>
             <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
               <Button
@@ -190,98 +218,113 @@ export const ApplicationModal = ({ job, user, savedCV: propSavedCV, onClose, onS
         )}
       </div>
 
-      <form onSubmit={handleSubmit}>
-        <div className="form-group">
-          <label className="form-label" htmlFor="apply-studentName">Full Name *</label>
-          <input
-            ref={nameInputRef}
-            id="apply-studentName"
-            type="text"
-            name="studentName"
-            className="form-input"
-            value={formData.studentName}
-            onChange={handleChange}
-            placeholder="e.g. Alex Johnson"
-          />
-          {errors.studentName && <span className="form-error">{errors.studentName}</span>}
+      {submitError && (
+        <div
+          role="alert"
+          style={{
+            backgroundColor: 'var(--status-error-bg)',
+            color: 'var(--status-error-text)',
+            padding: '0.75rem 1rem',
+            borderRadius: 'var(--radius-md)',
+            marginBottom: '1.25rem',
+            fontSize: '0.88rem',
+            fontWeight: 600,
+          }}
+        >
+          {submitError}
         </div>
+      )}
 
-        <div className="form-group">
-          <label className="form-label" htmlFor="apply-studentEmail">Email Address *</label>
-          <input
-            id="apply-studentEmail"
-            type="email"
-            name="studentEmail"
-            className="form-input"
-            value={formData.studentEmail}
-            onChange={handleChange}
-            placeholder="alex.j@university.edu"
-          />
-          {errors.studentEmail && <span className="form-error">{errors.studentEmail}</span>}
-        </div>
+      <form ref={formRef} noValidate onSubmit={handleSubmit}>
+        <TextInput
+          inputRef={nameInputRef}
+          id="apply-studentName"
+          name="studentName"
+          label="Full Name"
+          value={formData.studentName}
+          onChange={handleChange}
+          onBlur={() => handleBlur('studentName')}
+          placeholder="e.g. Alex Johnson"
+          error={errors.studentName}
+          required
+        />
+
+        <EmailInput
+          id="apply-studentEmail"
+          name="studentEmail"
+          label="Email Address"
+          value={formData.studentEmail}
+          onChange={handleChange}
+          onBlur={() => handleBlur('studentEmail')}
+          placeholder="alex.j@university.edu"
+          error={errors.studentEmail}
+          required
+        />
 
         <div className="cv-grid-2-1">
-          <div className="form-group">
-            <label className="form-label" htmlFor="apply-college">College / University *</label>
-            <input
-              id="apply-college"
-              type="text"
-              name="college"
-              className="form-input"
-              value={formData.college}
-              onChange={handleChange}
-              placeholder="e.g. Stanford University"
-            />
-            {errors.college && <span className="form-error">{errors.college}</span>}
-          </div>
-
-          <div className="form-group">
-            <label className="form-label" htmlFor="apply-cgpa">CGPA / %</label>
-            <input
-              id="apply-cgpa"
-              type="text"
-              name="cgpa"
-              className="form-input"
-              value={formData.cgpa}
-              onChange={handleChange}
-              placeholder="e.g. 8.4"
-            />
-          </div>
-        </div>
-
-        <div className="form-group">
-          <label className="form-label" htmlFor="apply-resumeUrl">External Resume / Portfolio Link (Optional)</label>
-          <input
-            id="apply-resumeUrl"
-            type="url"
-            name="resumeUrl"
-            className="form-input"
-            value={formData.resumeUrl}
+          <TextInput
+            id="apply-college"
+            name="college"
+            label="College / University"
+            value={formData.college}
             onChange={handleChange}
-            placeholder="https://drive.google.com/your-resume or LinkedIn link"
+            onBlur={() => handleBlur('college')}
+            placeholder="e.g. Stanford University"
+            error={errors.college}
+            required
+          />
+
+          <TextInput
+            id="apply-cgpa"
+            name="cgpa"
+            label="CGPA / %"
+            value={formData.cgpa}
+            onChange={handleChange}
+            onBlur={() => handleBlur('cgpa')}
+            placeholder="e.g. 8.4"
+            error={errors.cgpa}
           />
         </div>
 
-        <div className="form-group">
-          <label className="form-label" htmlFor="apply-coverLetter">Cover Letter / Note (Optional)</label>
-          <textarea
-            id="apply-coverLetter"
-            name="coverLetter"
-            rows="3"
-            className="form-textarea"
-            value={formData.coverLetter}
-            onChange={handleChange}
-            placeholder="Brief note detailing why you are interested in this position..."
-          />
-        </div>
+        <TextInput
+          id="apply-resumeUrl"
+          name="resumeUrl"
+          type="url"
+          label="External Resume / Portfolio Link"
+          value={formData.resumeUrl}
+          onChange={handleChange}
+          onBlur={() => handleBlur('resumeUrl')}
+          placeholder="https://drive.google.com/your-resume or LinkedIn link"
+          error={errors.resumeUrl}
+        />
 
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', marginTop: '1.5rem', flexWrap: 'wrap' }}>
-          <Button variant="outline" size="md" onClick={onClose} type="button">
+        <TextArea
+          id="apply-coverLetter"
+          name="coverLetter"
+          label="Cover Letter / Note"
+          rows={3}
+          value={formData.coverLetter}
+          onChange={handleChange}
+          onBlur={() => handleBlur('coverLetter')}
+          placeholder="Brief note detailing why you are interested in this position..."
+          error={errors.coverLetter}
+          maxLength={1000}
+          showCount
+        />
+
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', marginTop: '1.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+          <Button variant="outline" size="md" onClick={onClose} type="button" disabled={isSubmitting}>
             Cancel
           </Button>
-          <Button variant="primary" size="md" type="submit" disabled={isSubmitting}>
-            {isSubmitting ? 'Submitting...' : 'Submit Application'}
-          </Button>
+          <SubmitButton
+            label="Submit Application"
+            loadingLabel="Submitting..."
+            isLoading={isSubmitting}
+            disabled={!jobAccepting}
+            size="md"
+            fullWidth={false}
+            style={{ marginTop: 0 }}
+          />
         </div>
       </form>
     </Modal>

@@ -341,13 +341,14 @@ export const GenerateCV = ({ onSaveCV }) => {
     const result = saveUserCV(userId, formData);
     if (!result.success) {
       showLocalToast(`❌ ${result.message || 'Could not save your resume.'}`, 'error');
-      return;
+      return result;
     }
     setDraftCV(createDefaultCVData(result.data));
     setIsEditing(false);
     refreshCV(userId);
     if (onSaveCV) onSaveCV(result.data);
     showLocalToast('✅ Resume saved successfully to your candidate account!');
+    return result;
   };
 
   const handleDeleteCV = () => {

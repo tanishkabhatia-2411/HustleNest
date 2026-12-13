@@ -1,24 +1,23 @@
 /**
  * Reusable Form Components for HustleNest
- * 
- * These are controlled components — they receive value and onChange from their parent.
- * This follows the "controlled input" pattern taught in React fundamentals.
- * 
- * Concept: In React, a controlled component is one where the form data is handled
- * by the component's state rather than the DOM itself.
+ *
+ * Controlled form primitives supporting validation errors, accessible labels,
+ * ARIA descriptions, password visibility toggles, character counters, and loading states.
  */
 
-import React from 'react';
+import React, { useState } from 'react';
 
 // ─── FormError ────────────────────────────────────────────────────────────────
-// Shows a validation error message below a field
 export const FormError = ({ id, message }) => {
   if (!message) return null;
-  return <span id={id} className="form-error" role="alert">{message}</span>;
+  return (
+    <span id={id} className="form-error" role="alert">
+      {message}
+    </span>
+  );
 };
 
 // ─── FormSection ─────────────────────────────────────────────────────────────
-// Groups related form fields with an optional heading and divider
 export const FormSection = ({ title, children, style }) => (
   <div
     style={{
@@ -48,165 +47,300 @@ export const FormSection = ({ title, children, style }) => (
 );
 
 // ─── TextInput ────────────────────────────────────────────────────────────────
-// Controlled text input with label and optional error display
 export const TextInput = ({
   label,
   id,
   name,
-  value,
+  value = '',
   onChange,
+  onBlur,
   placeholder = '',
   error,
   required = false,
   type = 'text',
   disabled = false,
   hint,
-}) => (
-  <div className="form-group">
-    {label && (
-      <label className="form-label" htmlFor={id || name}>
-        {label} {required && <span style={{ color: 'var(--status-error-text)' }}>*</span>}
-      </label>
-    )}
-    {hint && <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: '0.3rem' }}>{hint}</p>}
-    <input
-      id={id || name}
-      type={type}
-      name={name}
-      className={`form-input${error ? ' form-input-error' : ''}`}
-      value={value}
-      onChange={onChange}
-      placeholder={placeholder}
-      disabled={disabled}
-      aria-describedby={error ? `${id || name}-error` : undefined}
-      aria-invalid={!!error}
-      required={required}
-    />
-    <FormError id={`${id || name}-error`} message={error} />
-  </div>
-);
+  showPasswordToggle = false,
+  maxLength,
+  showCount = false,
+  inputRef,
+  className = '',
+}) => {
+  const [showPassword, setShowPassword] = useState(false);
+  const fieldId = id || name;
+  const errorId = `${fieldId}-error`;
+  const hintId = `${fieldId}-hint`;
+  const isPasswordField = type === 'password' && showPasswordToggle;
+  const resolvedType = isPasswordField ? (showPassword ? 'text' : 'password') : type;
+  const describedBy = [hint ? hintId : null, error ? errorId : null].filter(Boolean).join(' ') || undefined;
+  const stringValue = typeof value === 'string' ? value : String(value ?? '');
+
+  return (
+    <div className="form-group">
+      {label && (
+        <label className="form-label" htmlFor={fieldId}>
+          {label}{' '}
+          {required ? (
+            <span style={{ color: 'var(--status-error-text)' }} aria-hidden="true">*</span>
+          ) : (
+            <span className="form-optional-tag">(Optional)</span>
+          )}
+        </label>
+      )}
+      {hint && (
+        <p id={hintId} className="form-hint">
+          {hint}
+        </p>
+      )}
+      <div className={isPasswordField ? 'input-password-wrapper' : undefined}>
+        <input
+          ref={inputRef}
+          id={fieldId}
+          type={resolvedType}
+          name={name}
+          className={`form-input${isPasswordField ? ' form-input-password' : ''}${error ? ' form-input-error' : ''}${className ? ` ${className}` : ''}`}
+          value={stringValue}
+          onChange={onChange}
+          onBlur={onBlur}
+          placeholder={placeholder}
+          disabled={disabled}
+          maxLength={maxLength}
+          aria-describedby={describedBy}
+          aria-invalid={Boolean(error)}
+          aria-required={required}
+          required={required}
+        />
+        {isPasswordField && (
+          <button
+            type="button"
+            className="password-toggle-btn"
+            onClick={() => setShowPassword((prev) => !prev)}
+            aria-label={showPassword ? 'Hide password' : 'Show password'}
+            aria-pressed={showPassword}
+            disabled={disabled}
+          >
+            {showPassword ? 'Hide' : 'Show'}
+          </button>
+        )}
+      </div>
+      {(error || (showCount && maxLength)) && (
+        <div className="form-field-meta">
+          <div>{error && <FormError id={errorId} message={error} />}</div>
+          {showCount && maxLength && (
+            <span className={`form-char-count${stringValue.length >= maxLength * 0.9 ? ' near-limit' : ''}`}>
+              {stringValue.length} / {maxLength}
+            </span>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
 
 // ─── EmailInput ───────────────────────────────────────────────────────────────
-// Email-specific controlled input
-export const EmailInput = ({ label, id, name, value, onChange, error, required = false, disabled = false }) => (
-  <TextInput
-    type="email"
-    label={label || 'Email Address'}
-    id={id}
-    name={name}
-    value={value}
-    onChange={onChange}
-    placeholder="candidate@example.com"
-    error={error}
-    required={required}
-    disabled={disabled}
-  />
-);
-
-// ─── SelectInput ──────────────────────────────────────────────────────────────
-// Controlled <select> dropdown with label and error
-export const SelectInput = ({
-  label,
+export const EmailInput = ({
+  label = 'Email Address',
   id,
   name,
   value,
   onChange,
+  onBlur,
+  placeholder = 'candidate@example.com',
+  error,
+  required = false,
+  disabled = false,
+  hint,
+  inputRef,
+}) => (
+  <TextInput
+    type="email"
+    label={label}
+    id={id}
+    name={name}
+    value={value}
+    onChange={onChange}
+    onBlur={onBlur}
+    placeholder={placeholder}
+    error={error}
+    required={required}
+    disabled={disabled}
+    hint={hint}
+    inputRef={inputRef}
+  />
+);
+
+// ─── SelectInput ──────────────────────────────────────────────────────────────
+export const SelectInput = ({
+  label,
+  id,
+  name,
+  value = '',
+  onChange,
+  onBlur,
   options = [],
   error,
   required = false,
   disabled = false,
   placeholder,
-}) => (
-  <div className="form-group">
-    {label && (
-      <label className="form-label" htmlFor={id || name}>
-        {label} {required && <span style={{ color: 'var(--status-error-text)' }}>*</span>}
-      </label>
-    )}
-    <select
-      id={id || name}
-      name={name}
-      className={`form-select${error ? ' form-input-error' : ''}`}
-      value={value}
-      onChange={onChange}
-      disabled={disabled}
-      aria-describedby={error ? `${id || name}-error` : undefined}
-      aria-invalid={!!error}
-      required={required}
-    >
-      {placeholder && <option value="">{placeholder}</option>}
-      {options.map((opt) =>
-        typeof opt === 'string' ? (
-          <option key={opt} value={opt}>{opt}</option>
-        ) : (
-          <option key={opt.value} value={opt.value}>{opt.label}</option>
-        )
+  hint,
+  selectRef,
+}) => {
+  const fieldId = id || name;
+  const errorId = `${fieldId}-error`;
+  const hintId = `${fieldId}-hint`;
+  const describedBy = [hint ? hintId : null, error ? errorId : null].filter(Boolean).join(' ') || undefined;
+
+  return (
+    <div className="form-group">
+      {label && (
+        <label className="form-label" htmlFor={fieldId}>
+          {label}{' '}
+          {required && (
+            <span style={{ color: 'var(--status-error-text)' }} aria-hidden="true">*</span>
+          )}
+        </label>
       )}
-    </select>
-    <FormError id={`${id || name}-error`} message={error} />
-  </div>
-);
+      {hint && (
+        <p id={hintId} className="form-hint">
+          {hint}
+        </p>
+      )}
+      <select
+        ref={selectRef}
+        id={fieldId}
+        name={name}
+        className={`form-select${error ? ' form-input-error' : ''}`}
+        value={value}
+        onChange={onChange}
+        onBlur={onBlur}
+        disabled={disabled}
+        aria-describedby={describedBy}
+        aria-invalid={Boolean(error)}
+        aria-required={required}
+        required={required}
+      >
+        {placeholder && <option value="">{placeholder}</option>}
+        {options.map((opt) =>
+          typeof opt === 'string' ? (
+            <option key={opt} value={opt}>
+              {opt}
+            </option>
+          ) : (
+            <option key={opt.value} value={opt.value}>
+              {opt.label}
+            </option>
+          )
+        )}
+      </select>
+      <FormError id={errorId} message={error} />
+    </div>
+  );
+};
 
 // ─── TextArea ─────────────────────────────────────────────────────────────────
-// Controlled textarea with label and error
 export const TextArea = ({
   label,
   id,
   name,
-  value,
+  value = '',
   onChange,
+  onBlur,
   placeholder = '',
   rows = 4,
   error,
   required = false,
   disabled = false,
   hint,
-}) => (
-  <div className="form-group">
-    {label && (
-      <label className="form-label" htmlFor={id || name}>
-        {label} {required && <span style={{ color: 'var(--status-error-text)' }}>*</span>}
-      </label>
-    )}
-    {hint && <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: '0.3rem' }}>{hint}</p>}
-    <textarea
-      id={id || name}
-      name={name}
-      className={`form-textarea${error ? ' form-input-error' : ''}`}
-      value={value}
-      onChange={onChange}
-      placeholder={placeholder}
-      rows={rows}
-      disabled={disabled}
-      aria-describedby={error ? `${id || name}-error` : undefined}
-      aria-invalid={!!error}
-      required={required}
-    />
-    <FormError id={`${id || name}-error`} message={error} />
-  </div>
-);
+  maxLength,
+  showCount = false,
+  textareaRef,
+}) => {
+  const fieldId = id || name;
+  const errorId = `${fieldId}-error`;
+  const hintId = `${fieldId}-hint`;
+  const describedBy = [hint ? hintId : null, error ? errorId : null].filter(Boolean).join(' ') || undefined;
+  const stringValue = typeof value === 'string' ? value : String(value ?? '');
+
+  return (
+    <div className="form-group">
+      {label && (
+        <label className="form-label" htmlFor={fieldId}>
+          {label}{' '}
+          {required ? (
+            <span style={{ color: 'var(--status-error-text)' }} aria-hidden="true">*</span>
+          ) : (
+            <span className="form-optional-tag">(Optional)</span>
+          )}
+        </label>
+      )}
+      {hint && (
+        <p id={hintId} className="form-hint">
+          {hint}
+        </p>
+      )}
+      <textarea
+        ref={textareaRef}
+        id={fieldId}
+        name={name}
+        className={`form-textarea${error ? ' form-input-error' : ''}`}
+        value={stringValue}
+        onChange={onChange}
+        onBlur={onBlur}
+        placeholder={placeholder}
+        rows={rows}
+        disabled={disabled}
+        maxLength={maxLength}
+        aria-describedby={describedBy}
+        aria-invalid={Boolean(error)}
+        aria-required={required}
+        required={required}
+      />
+      {(error || (showCount && maxLength)) && (
+        <div className="form-field-meta">
+          <div>{error && <FormError id={errorId} message={error} />}</div>
+          {showCount && maxLength && (
+            <span className={`form-char-count${stringValue.length >= maxLength * 0.9 ? ' near-limit' : ''}`}>
+              {stringValue.length} / {maxLength}
+            </span>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
 
 // ─── Checkbox ─────────────────────────────────────────────────────────────────
-// Controlled checkbox
-export const Checkbox = ({ label, id, name, checked, onChange, disabled = false }) => (
-  <div className="form-group" style={{ flexDirection: 'row', alignItems: 'center', gap: '0.5rem' }}>
-    <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer', fontSize: '0.9rem', color: 'var(--text-main)' }}>
-      <input
-        type="checkbox"
-        id={id || name}
-        name={name}
-        checked={checked}
-        onChange={onChange}
-        disabled={disabled}
-        style={{ width: '16px', height: '16px', accentColor: 'var(--primary-color)' }}
-      />
-      {label}
-    </label>
-  </div>
-);
+export const Checkbox = ({ label, id, name, checked, onChange, disabled = false }) => {
+  const fieldId = id || name;
+  return (
+    <div className="form-group" style={{ flexDirection: 'row', alignItems: 'center', gap: '0.5rem' }}>
+      <label
+        htmlFor={fieldId}
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: '0.5rem',
+          cursor: 'pointer',
+          fontSize: '0.9rem',
+          color: 'var(--text-main)',
+        }}
+      >
+        <input
+          type="checkbox"
+          id={fieldId}
+          name={name}
+          checked={checked}
+          onChange={onChange}
+          disabled={disabled}
+          style={{ width: '16px', height: '16px', accentColor: 'var(--primary-color)' }}
+        />
+        {label}
+      </label>
+    </div>
+  );
+};
 
 // ─── SubmitButton ─────────────────────────────────────────────────────────────
-// Submit button that shows loading state and disables during async operations
 export const SubmitButton = ({
   label = 'Submit',
   loadingLabel = 'Please wait...',
@@ -216,10 +350,11 @@ export const SubmitButton = ({
   size = 'lg',
   fullWidth = true,
   style,
+  className = '',
 }) => (
   <button
     type="submit"
-    className={`btn btn-${variant} btn-${size}`}
+    className={`btn btn-${variant} btn-${size}${className ? ` ${className}` : ''}`}
     disabled={isLoading || disabled}
     aria-busy={isLoading}
     style={{ width: fullWidth ? '100%' : undefined, marginTop: '1rem', ...style }}
@@ -227,6 +362,7 @@ export const SubmitButton = ({
     {isLoading ? (
       <span style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', justifyContent: 'center' }}>
         <span
+          aria-hidden="true"
           style={{
             display: 'inline-block',
             width: '14px',

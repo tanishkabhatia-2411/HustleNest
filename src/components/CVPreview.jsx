@@ -1,4 +1,5 @@
 import React from 'react';
+import { isSafeHttpUrl } from '../utils/validation';
 
 export const CVPreview = ({ cvData }) => {
   if (!cvData) return null;
@@ -60,11 +61,11 @@ export const CVPreview = ({ cvData }) => {
             {(city || country) && <span>📍 {[city, country].filter(Boolean).join(', ')}</span>}
           </div>
 
-          {(linkedin || github || portfolio) && (
+          {(isSafeHttpUrl(linkedin) || isSafeHttpUrl(github) || isSafeHttpUrl(portfolio)) && (
             <div style={{ color: '#2563eb', fontSize: '0.8rem', marginTop: '0.35rem', display: 'flex', gap: '0.85rem', flexWrap: 'wrap' }}>
-              {linkedin && <a href={linkedin} target="_blank" rel="noreferrer">LinkedIn</a>}
-              {github && <a href={github} target="_blank" rel="noreferrer">GitHub</a>}
-              {portfolio && <a href={portfolio} target="_blank" rel="noreferrer">Portfolio</a>}
+              {isSafeHttpUrl(linkedin) && <a href={linkedin.trim()} target="_blank" rel="noopener noreferrer">LinkedIn</a>}
+              {isSafeHttpUrl(github) && <a href={github.trim()} target="_blank" rel="noopener noreferrer">GitHub</a>}
+              {isSafeHttpUrl(portfolio) && <a href={portfolio.trim()} target="_blank" rel="noopener noreferrer">Portfolio</a>}
             </div>
           )}
         </div>
@@ -151,9 +152,9 @@ export const CVPreview = ({ cvData }) => {
                       {proj.description}
                     </p>
                   )}
-                  {proj.link && (
+                  {proj.link && isSafeHttpUrl(proj.link) && (
                     <div style={{ fontSize: '0.78rem', color: '#2563eb', marginTop: '0.15rem' }}>
-                      Link: {proj.link}
+                      Link: <a href={proj.link.trim()} target="_blank" rel="noopener noreferrer">{proj.link.trim()}</a>
                     </div>
                   )}
                 </div>
